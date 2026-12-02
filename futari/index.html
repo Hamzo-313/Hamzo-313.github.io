@@ -201,6 +201,9 @@
     display:flex; align-items:center; justify-content:center; padding:16px; cursor:pointer;
   }
   .img-overlay img{max-width:100%; max-height:100%; border-radius:12px; object-fit:contain;}
+  .imgfetch-row{display:flex; align-items:center; gap:8px; grid-column:1/-1;}
+  .imgfetch-row .stat{font-size:12px; color:var(--ink-soft);}
+  .imgfetch-row img{width:44px; height:44px; border-radius:8px; object-fit:cover; border:1px solid var(--line);}
   .cand-side{display:flex; flex-direction:column; align-items:center; gap:3px; flex:0 0 auto;}
   .move-btn{
     background:#fff; border:1px solid var(--line); color:var(--ink-soft);
@@ -1047,6 +1050,11 @@
           '<input type="text" id="cd-title" class="full" placeholder="名前（例 アクリル表札）">' +
           '<input type="text" id="cd-url" class="full" placeholder="リンク（商品ページのURL）">' +
           '<input type="text" id="cd-image" class="full" placeholder="画像URL（任意）">' +
+          '<div class="imgfetch-row">' +
+            '<button type="button" class="btn ghost small" id="cd-fetchimg">リンクから画像を取得</button>' +
+            '<span class="stat" id="cd-imgstat"></span>' +
+            '<img id="cd-imgprev" class="hidden" alt="">' +
+          '</div>' +
           '<textarea id="cd-note" placeholder="メモ"></textarea>' +
         '</div>' +
         '<button type="button" class="btn submit" id="cd-submit">候補に追加する</button>';
@@ -1057,6 +1065,51 @@
         if (genreSel.value === "__new__"){ newGenreInput.classList.remove("hidden"); newGenreInput.focus(); }
         else newGenreInput.classList.add("hidden");
       };
+      /* --- link image auto-fetch (microlink) --- */
+      var urlInput = addBox.querySelector("#cd-url");
+      var imgInput = addBox.querySelector("#cd-image");
+      var imgStat = addBox.querySelector("#cd-imgstat");
+      var imgPrev = addBox.querySelector("#cd-imgprev");
+      var imgFetching = false;
+      function showImgPrev(){
+        var v = imgInput.value.trim();
+        if (v){ imgPrev.src = v; imgPrev.classList.remove("hidden"); }
+        else imgPrev.classList.add("hidden");
+      }
+      imgPrev.onerror = function(){ imgPrev.classList.add("hidden"); };
+      imgInput.addEventListener("input", showImgPrev);
+      function fetchLinkImage(){
+        var u = urlInput.value.trim();
+        if (!u || imgFetching) return;
+        imgFetching = true;
+        imgStat.textContent = "取得中…";
+        var ctrl = null, timer = null;
+        try {
+          ctrl = new AbortController();
+          timer = setTimeout(function(){ ctrl.abort(); }, 20000);
+        } catch (e) {}
+        fetch("https://api.microlink.io?url=" + encodeURIComponent(u), ctrl ? { signal: ctrl.signal } : undefined)
+          .then(function(r){ return r.json(); })
+          .then(function(d){
+            if (timer) clearTimeout(timer);
+            imgFetching = false;
+            var iu = d && d.data && d.data.image && d.data.image.url;
+            if (iu){
+              imgInput.value = iu;
+              imgStat.textContent = "画像を取得しました ✓";
+              showImgPrev();
+            } else {
+              imgStat.textContent = "";
+            }
+          })
+          .catch(function(){
+            if (timer) clearTimeout(timer);
+            imgFetching = false;
+            imgStat.textContent = "";
+          });
+      }
+      addBox.querySelector("#cd-fetchimg").onclick = fetchLinkImage;
+      urlInput.addEventListener("blur", function(){ if (!imgInput.value.trim()) fetchLinkImage(); });
       if (!genres.length){ genreSel.value = "__new__"; newGenreInput.classList.remove("hidden"); }
       addBox.querySelector("#cd-submit").onclick = function(){
         var genre = genreSel.value === "__new__" ? newGenreInput.value.trim() : genreSel.value;
