@@ -192,6 +192,15 @@
     background:var(--rose); color:#fff; border:none; border-radius:10px;
     padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; white-space:nowrap;
   }
+  .cand-thumb{
+    flex:0 0 auto; width:72px; height:72px; border-radius:10px; object-fit:cover;
+    border:1px solid var(--line); background:var(--cream2); cursor:pointer;
+  }
+  .img-overlay{
+    position:fixed; inset:0; background:rgba(40,32,26,.88); z-index:60;
+    display:flex; align-items:center; justify-content:center; padding:16px; cursor:pointer;
+  }
+  .img-overlay img{max-width:100%; max-height:100%; border-radius:12px; object-fit:contain;}
   .cand-side{display:flex; flex-direction:column; align-items:center; gap:3px; flex:0 0 auto;}
   .move-btn{
     background:#fff; border:1px solid var(--line); color:var(--ink-soft);
@@ -847,7 +856,7 @@
       listItems(CANDIDATES_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
           var f = i.fields;
-          return [i.id, val(f,"genre"), val(f,"title"), val(f,"url"), val(f,"price"), val(f,"note"), val(f,"status"), val(f,"sortOrder"), val(f,"createdAt"),
+          return [i.id, val(f,"genre"), val(f,"title"), val(f,"url"), val(f,"imageUrl"), val(f,"price"), val(f,"note"), val(f,"status"), val(f,"sortOrder"), val(f,"createdAt"),
             f.votes ? JSON.stringify(f.votes) : "", f.comments ? JSON.stringify(f.comments) : ""];
         }));
         if (isPoll && sig === lastSignature) return;
@@ -888,6 +897,15 @@
       box.appendChild(cancel);
       overlay.appendChild(box);
       overlay.onclick = function(ev){ if (ev.target === overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+      document.body.appendChild(overlay);
+    }
+    function openImageOverlay(src){
+      var overlay = document.createElement("div");
+      overlay.className = "img-overlay";
+      var big = document.createElement("img");
+      big.src = src; big.alt = "";
+      overlay.appendChild(big);
+      overlay.onclick = function(){ if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
       document.body.appendChild(overlay);
     }
     function voteCount(item){
@@ -1028,6 +1046,7 @@
           '<input type="text" id="cd-newgenre" class="full hidden" placeholder="新しいジャンル名（例 表札）">' +
           '<input type="text" id="cd-title" class="full" placeholder="名前（例 アクリル表札）">' +
           '<input type="text" id="cd-url" class="full" placeholder="リンク（商品ページのURL）">' +
+          '<input type="text" id="cd-image" class="full" placeholder="画像URL（任意）">' +
           '<textarea id="cd-note" placeholder="メモ"></textarea>' +
         '</div>' +
         '<button type="button" class="btn submit" id="cd-submit">候補に追加する</button>';
@@ -1048,6 +1067,7 @@
         var fields = {
           genre: S(genre), title: S(title),
           url: S(addBox.querySelector("#cd-url").value.trim()),
+          imageUrl: S(addBox.querySelector("#cd-image").value.trim()),
           price: S(addBox.querySelector("#cd-price").value.trim()),
           note: S(addBox.querySelector("#cd-note").value.trim()),
           status: S("considering"), sortOrder: I(maxSo + 1), createdAt: T(nowIso())
@@ -1203,6 +1223,17 @@
           cbox.appendChild(cform);
           mid.appendChild(cbox);
 
+          var imgUrl = val(f, "imageUrl");
+          if (imgUrl){
+            var thumb = document.createElement("img");
+            thumb.className = "cand-thumb";
+            thumb.src = imgUrl;
+            thumb.alt = "";
+            thumb.loading = "lazy";
+            thumb.onerror = function(){ if (thumb.parentNode) thumb.parentNode.removeChild(thumb); };
+            thumb.onclick = function(){ openImageOverlay(imgUrl); };
+            li.appendChild(thumb);
+          }
           li.appendChild(mid);
 
           /* --- side: move buttons + delete --- */
