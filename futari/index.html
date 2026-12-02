@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ふたりのページ</title>
+<style>
+  :root{
+    --cream:#fdf8f2; --cream2:#f7ecdd; --card:#ffffff;
+    --ink:#4a3f35; --ink-soft:#8a7a6a;
+    --rose:#d96a85; --rose-dark:#c2516e; --rose-soft:#fbe9ee;
+    --line:#eee0d0; --ok:#7ba05b;
+    --shadow:0 2px 10px rgba(150,110,80,.10);
+    --radius:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    background:var(--cream); color:var(--ink);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    line-height:1.6; padding-bottom:48px;
+  }
+  header{
+    background:linear-gradient(135deg,#f9dfe6,#f7ecdd);
+    padding:22px 18px 18px; border-bottom:1px solid var(--line);
+    position:sticky; top:0; z-index:10;
+  }
+  header .inner{max-width:640px; margin:0 auto; display:flex; align-items:center; gap:10px;}
+  header h1{font-size:21px; margin:0; font-weight:700; letter-spacing:.02em;}
+  header .heart{color:var(--rose); font-size:20px;}
+  header .back{
+    color:var(--rose-dark); text-decoration:none; font-size:14px; font-weight:700;
+    background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px 12px;
+  }
+  header .spacer{flex:1;}
+  main{max-width:640px; margin:0 auto; padding:16px 14px 0;}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:16px; margin-bottom:14px;
+  }
+  a.card{display:block; text-decoration:none; color:inherit;}
+  .card h2{margin:0 0 4px; font-size:17px;}
+  .card .sub{color:var(--ink-soft); font-size:13px; margin:0;}
+  .card .go{color:var(--rose); font-weight:700; font-size:13px; margin-top:8px; display:inline-block;}
+  .sec-title{font-size:15px; font-weight:700; margin:20px 2px 10px; display:flex; align-items:center; gap:8px;}
+  .sec-title .badge{background:var(--rose-soft); color:var(--rose-dark); border-radius:999px; font-size:11px; padding:1px 9px; font-weight:700;}
+  .trip-meta{font-size:13px; color:var(--ink-soft);}
+  .trip-dates{font-size:15px; font-weight:700; color:var(--rose-dark); margin-top:6px;}
+  ul.list{list-style:none; margin:0; padding:0;}
+  ul.list li{
+    display:flex; align-items:flex-start; gap:10px;
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:10px 12px; margin-bottom:8px; box-shadow:var(--shadow);
+  }
+  .check{
+    flex:0 0 auto; width:30px; height:30px; border-radius:50%;
+    border:2px solid var(--rose); background:#fff; color:#fff;
+    font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; margin-top:1px; padding:0;
+  }
+  .check.done{background:var(--rose); border-color:var(--rose);}
+  li .body{flex:1; min-width:0;}
+  li .name{font-size:15px; word-break:break-word;}
+  li.done-item .name{color:var(--ink-soft); text-decoration:line-through;}
+  li .when{font-size:11px; color:var(--ink-soft);}
+  .del{
+    flex:0 0 auto; background:none; border:none; color:#c9b8a6; font-size:17px;
+    cursor:pointer; padding:2px 4px; line-height:1;
+  }
+  .del.confirm{color:#fff; background:#d9534f; border-radius:8px; font-size:11px; padding:5px 8px; font-weight:700;}
+  form.add{display:flex; gap:8px; margin:12px 0 4px;}
+  form.add input[type=text]{
+    flex:1; min-width:0; border:1px solid var(--line); border-radius:10px;
+    padding:10px 12px; font-size:15px; background:#fff; color:var(--ink);
+  }
+  form.add button, .btn{
+    background:var(--rose); color:#fff; border:none; border-radius:10px;
+    padding:10px 16px; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap;
+  }
+  form.add button:active,.btn:active{background:var(--rose-dark);}
+  .btn.ghost{background:#fff; color:var(--rose-dark); border:1px solid var(--rose);}
+  .btn.small{padding:6px 12px; font-size:12px;}
+  .row-end{display:flex; justify-content:flex-end; margin-top:6px;}
+  .day-head{
+    display:flex; align-items:baseline; gap:8px; margin:22px 2px 10px;
+  }
+  .day-head .d{
+    background:var(--rose); color:#fff; font-weight:700; font-size:13px;
+    border-radius:999px; padding:2px 12px;
+  }
+  .day-head .date{color:var(--ink-soft); font-size:13px;}
+  .timeline{list-style:none; margin:0; padding:0 0 0 6px; border-left:2px solid var(--rose-soft);}
+  .timeline li{
+    position:relative; background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:10px 12px; margin:0 0 10px 12px; box-shadow:var(--shadow);
+  }
+  .timeline li::before{
+    content:""; position:absolute; left:-19px; top:16px; width:10px; height:10px;
+    border-radius:50%; background:var(--rose); border:2px solid #fff;
+  }
+  .tl-time{font-size:12px; font-weight:700; color:var(--rose-dark);}
+  .tl-title{font-size:15px; font-weight:700; margin:1px 0;}
+  .tl-place{font-size:12px; color:var(--ink-soft);}
+  .tl-detail{font-size:13px; margin-top:4px; white-space:pre-wrap; word-break:break-word;}
+  .tl-cat{
+    display:inline-block; font-size:11px; background:var(--cream2); color:var(--ink-soft);
+    border-radius:999px; padding:0 8px; margin-left:6px; font-weight:400; vertical-align:1px;
+  }
+  .tl-del{position:absolute; top:6px; right:6px;}
+  .addbox{background:var(--card); border:1px dashed var(--rose); border-radius:12px; padding:12px; margin:12px 0;}
+  .addbox h3{margin:0 0 8px; font-size:14px; color:var(--rose-dark);}
+  .addbox .grid{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .addbox input,.addbox select,.addbox textarea{
+    width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+    font-size:14px; background:#fff; color:var(--ink); font-family:inherit;
+  }
+  .addbox textarea{grid-column:1/-1; min-height:56px; resize:vertical;}
+  .addbox .full{grid-column:1/-1;}
+  .addbox .submit{margin-top:10px; width:100%;}
+  .empty{color:var(--ink-soft); font-size:13px; text-align:center; padding:14px 0;}
+  .err{
+    background:#fdecec; border:1px solid #f3b8b8; color:#a33; border-radius:12px;
+    padding:12px 14px; font-size:13px; margin-bottom:12px; display:none;
+  }
+  .err.show{display:block;}
+  .err button{margin-left:8px;}
+  .loading{color:var(--ink-soft); text-align:center; padding:28px 0; font-size:14px;}
+  footer{max-width:640px; margin:26px auto 0; padding:0 18px; color:var(--ink-soft); font-size:11px; text-align:center;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<header>
+  <div class="inner">
+    <a class="back hidden" id="backBtn" href="#/">← もどる</a>
+    <h1 id="pageTitle">ふたりのページ</h1>
+    <span class="spacer"></span>
+    <span class="heart">♥</span>
+  </div>
+</header>
+<main id="app">
+  <div class="loading">読み込み中…</div>
+</main>
+<footer>ふたりの専用ページ ／ データは自動で同期されます</footer>
+
+<script>
+(function(){
+  "use strict";
+  var API_KEY = "AIzaSyBPh_olKglYZcaIvsi8tWJr40HduwnicFY";
+  var BASE = "https://firestore.googleapis.com/v1/projects/shii-wishlist/databases/(default)/documents";
+  var WISHLIST_ID = "shii-827be08e9f367bde36f4da26";
+  var TRIP_IDS = ["trip-kochi-takamatsu-2026"];
+
+  var app = document.getElementById("app");
+  var pageTitle = document.getElementById("pageTitle");
+  var backBtn = document.getElementById("backBtn");
+  var pollTimer = null;
+  var lastSignature = "";
+  var confirmState = {}; // docId -> timestamp for two-tap delete
+
+  /* ---------- Firestore REST helpers ---------- */
+  function url(path){ return BASE + path + "?key=" + API_KEY; }
+  function fsReq(method, path, body){
+    var opts = { method: method, headers: { "Content-Type": "application/json" } };
+    if (body !== undefined && body !== null) opts.body = JSON.stringify(body);
+    return fetch(url(path), opts).then(function(r){
+      if (!r.ok) return r.text().then(function(t){ throw new Error("通信エラー (" + r.status + ")"); });
+      if (r.status === 204) return {};
+      return r.json();
+    });
+  }
+  function S(v){ return { stringValue: String(v == null ? "" : v) }; }
+  function I(v){ return { integerValue: String(parseInt(v, 10) || 0) }; }
+  function B(v){ return { booleanValue: !!v }; }
+  function T(iso){ return { timestampValue: iso }; }
+  function nowIso(){ return new Date().toISOString(); }
+
+  function val(f, key){
+    if (!f || !f[key]) return null;
+    var v = f[key];
+    if ("stringValue" in v) return v.stringValue;
+    if ("integerValue" in v) return parseInt(v.integerValue, 10);
+    if ("booleanValue" in v) return v.booleanValue;
+    if ("timestampValue" in v) return v.timestampValue;
+    return null;
+  }
+  function docId(doc){ return doc.name.split("/").pop(); }
+  function listItems(listId){
+    return fsReq("GET", "/lists/" + listId + "/items").then(function(res){
+      return (res.documents || []).map(function(d){
+        return { id: docId(d), fields: d.fields || {} };
+      });
+    });
+  }
+  function createItem(listId, fields){
+    return fsReq("POST", "/lists/" + listId + "/items", { fields: fields });
+  }
+  function patchItem(listId, itemId, fields, masks){
+    var q = masks.map(function(m){ return "updateMask.fieldPaths=" + encodeURIComponent(m); }).join("&");
+    return fetch(url("/lists/" + listId + "/items/" + itemId) + "&" + q, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: fields })
+    }).then(function(r){
+      if (!r.ok) return r.text().then(function(){ throw new Error("更新エラー (" + r.status + ")"); });
+      return r.json();
+    });
+  }
+  function deleteItem(listId, itemId){
+    return fsReq("DELETE", "/lists/" + listId + "/items/" + itemId);
+  }
+  function getDoc(listId){
+    return fsReq("GET", "/lists/" + listId).then(function(d){ return d.fields || {}; });
+  }
+
+  /* ---------- UI helpers ---------- */
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function fmtWhen(iso){
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var today = new Date();
+    var sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
+    var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
+    if (sameDay) return "今日 " + hh + ":" + mm + " に達成";
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm + " に達成";
+  }
+  function fmtDateRange(s, e){
+    function p(x){
+      if (!x) return "";
+      var parts = x.split("-");
+      return parseInt(parts[1], 10) + "/" + parseInt(parts[2], 10);
+    }
+    return p(s) + "–" + p(e);
+  }
+  function dayDate(startDate, day){
+    if (!startDate) return "";
+    var parts = startDate.split("-");
+    var d = new Date(parseInt(parts[0],10), parseInt(parts[1],10)-1, parseInt(parts[2],10) + (day - 1));
+    var w = ["日","月","火","水","木","金","土"][d.getDay()];
+    return (d.getMonth()+1) + "/" + d.getDate() + "（" + w + "）";
+  }
+  function showError(msg, retryFn){
+    var el = document.getElementById("errBox");
+    if (!el) return;
+    el.innerHTML = "";
+    el.appendChild(document.createTextNode("⚠ " + msg));
+    if (retryFn){
+      var b = document.createElement("button");
+      b.className = "btn small ghost"; b.textContent = "再試行";
+      b.onclick = function(){ el.classList.remove("show"); retryFn(); };
+      el.appendChild(b);
+    }
+    el.classList.add("show");
+  }
+  function setHeader(title, backHash){
+    pageTitle.textContent = title;
+    if (backHash){ backBtn.href = backHash; backBtn.classList.remove("hidden"); }
+    else backBtn.classList.add("hidden");
+  }
+  function startPoll(fn){
+    stopPoll();
+    pollTimer = setInterval(function(){
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
+      fn(true);
+    }, 5000);
+  }
+  function stopPoll(){
+    if (pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+  }
+  function delButton(id, onDelete){
+    var b = document.createElement("button");
+    b.className = "del"; b.type = "button"; b.textContent = "×"; b.title = "削除";
+    b.onclick = function(){
+      var now = Date.now();
+      if (confirmState[id] && now - confirmState[id] < 3000){
+        delete confirmState[id];
+        onDelete();
+      } else {
+        confirmState[id] = now;
+        b.classList.add("confirm"); b.textContent = "削除する？";
+        setTimeout(function(){
+          if (confirmState[id] === now){ delete confirmState[id]; b.classList.remove("confirm"); b.textContent = "×"; }
+        }, 3000);
+      }
+    };
+    return b;
+  }
+
+  /* ---------- View: Home ---------- */
+  function renderHome(){
+    setHeader("ふたりのページ", null);
+    stopPoll();
+    app.innerHTML =
+      '<a class="card" href="#/wishlist">' +
+        '<h2>🌸 やりたいことリスト</h2>' +
+        '<p class="sub">ふたりでやりたいことを集めたリスト。達成したらチェック！</p>' +
+        '<span class="go">ひらく →</span>' +
+      '</a>' +
+      '<div id="tripCards"><div class="loading">旅行を読み込み中…</div></div>';
+    var box = document.getElementById("tripCards");
+    var promises = TRIP_IDS.map(function(id){
+      return getDoc(id).then(function(f){
+        return { id: id, title: val(f,"title"), start: val(f,"startDate"), end: val(f,"endDate"), area: val(f,"area") };
+      }).catch(function(){ return null; });
+    });
+    Promise.all(promises).then(function(trips){
+      var html = "";
+      trips.filter(Boolean).forEach(function(t){
+        html += '<a class="card" href="#/trip/' + encodeURIComponent(t.id) + '">' +
+          '<h2>🧳 ' + esc(t.title || "旅行") + '</h2>' +
+          '<p class="sub">' + esc(t.area || "") + ' ／ 旅行のプランとチェックリスト</p>' +
+          '<div class="trip-dates">' + esc(fmtDateRange(t.start, t.end)) + '</div>' +
+          '<span class="go">ひらく →</span></a>';
+      });
+      html += '<a class="card" href="#/trips">' +
+        '<h2>🗺 旅行一覧</h2>' +
+        '<p class="sub">これからの旅行プランはこちら</p>' +
+        '<span class="go">ひらく →</span></a>';
+      box.innerHTML = html;
+    }).catch(function(){
+      box.innerHTML = '<div class="err show">旅行の読み込みに失敗しました。</div>';
+    });
+  }
+
+  /* ---------- View: Wishlist ---------- */
+  function renderWishlist(){
+    setHeader("やりたいことリスト", "#/");
+    app.innerHTML =
+      '<div class="err" id="errBox"></div>' +
+      '<div id="wishBody"><div class="loading">読み込み中…</div></div>';
+    lastSignature = "";
+    function load(isPoll){
+      listItems(WISHLIST_ID).then(function(items){
+        var sig = JSON.stringify(items.map(function(i){
+          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order")];
+        }));
+        if (isPoll && sig === lastSignature) return;
+        lastSignature = sig;
+        draw(items);
+      }).catch(function(e){
+        if (!isPoll) document.getElementById("wishBody").innerHTML = "";
+        showError("読み込みに失敗しました。通信環境を確認してください。", function(){ load(false); });
+      });
+    }
+    function draw(items){
+      items.sort(function(a,b){ return (val(a.fields,"order")||0) - (val(b.fields,"order")||0); });
+      var active = items.filter(function(i){ return !val(i.fields,"done"); });
+      var done = items.filter(function(i){ return val(i.fields,"done"); });
+      done.sort(function(a,b){
+        return String(val(b.fields,"completedAt")||"").localeCompare(String(val(a.fields,"completedAt")||""));
+      });
+      var body = document.getElementById("wishBody");
+      body.innerHTML = "";
+      var form = document.createElement("form");
+      form.className = "add";
+      form.innerHTML = '<input type="text" placeholder="やりたいことを追加…" autocomplete="off"><button type="submit">追加</button>';
+      form.onsubmit = function(ev){
+        ev.preventDefault();
+        var input = form.querySelector("input");
+        var name = input.value.trim();
+        if (!name) return;
+        var maxOrder = items.reduce(function(m,i){ return Math.max(m, val(i.fields,"order")||0); }, 0);
+        input.disabled = true;
+        createItem(WISHLIST_ID, {
+          name: S(name), done: B(false), order: I(maxOrder + 1), createdAt: T(nowIso())
+        }).then(function(){ lastSignature = ""; load(false); })
+          .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); })
+          .then(function(){ input.disabled = false; input.value = ""; input.focus(); });
+      };
+      body.appendChild(form);
+
+      function itemLi(item, isDone){
+        var li = document.createElement("li");
+        if (isDone) li.className = "done-item";
+        var chk = document.createElement("button");
+        chk.type = "button";
+        chk.className = "check" + (isDone ? " done" : "");
+        chk.textContent = isDone ? "✓" : "";
+        chk.onclick = function(){
+          var fields, masks;
+          if (isDone){
+            fields = { done: B(false), completedAt: { nullValue: null } };
+            masks = ["done", "completedAt"];
+          } else {
+            fields = { done: B(true), completedAt: T(nowIso()) };
+            masks = ["done", "completedAt"];
+          }
+          patchItem(WISHLIST_ID, item.id, fields, masks)
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
+        };
+        var mid = document.createElement("div");
+        mid.className = "body";
+        var nm = document.createElement("div");
+        nm.className = "name"; nm.textContent = val(item.fields, "name") || "";
+        mid.appendChild(nm);
+        if (isDone){
+          var w = document.createElement("div");
+          w.className = "when"; w.textContent = fmtWhen(val(item.fields, "completedAt"));
+          if (w.textContent) mid.appendChild(w);
+        }
+        li.appendChild(chk); li.appendChild(mid);
+        li.appendChild(delButton(item.id, function(){
+          deleteItem(WISHLIST_ID, item.id)
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
+        }));
+        return li;
+      }
+
+      var h1 = document.createElement("div");
+      h1.className = "sec-title";
+      h1.innerHTML = 'やりたいこと <span class="badge">' + active.length + '件</span>';
+      body.appendChild(h1);
+      if (!active.length){
+        var e1 = document.createElement("div"); e1.className = "empty"; e1.textContent = "まだありません。追加してみよう！";
+        body.appendChild(e1);
+      } else {
+        var ul = document.createElement("ul"); ul.className = "list";
+        active.forEach(function(i){ ul.appendChild(itemLi(i, false)); });
+        body.appendChild(ul);
+      }
+      if (done.length){
+        var h2 = document.createElement("div");
+        h2.className = "sec-title";
+        h2.innerHTML = 'やったこと <span class="badge">' + done.length + '件</span>';
+        body.appendChild(h2);
+        var ul2 = document.createElement("ul"); ul2.className = "list";
+        done.forEach(function(i){ ul2.appendChild(itemLi(i, true)); });
+        body.appendChild(ul2);
+        var row = document.createElement("div"); row.className = "row-end";
+        var clear = document.createElement("button");
+        clear.className = "btn ghost small"; clear.textContent = "やったことを全部消す";
+        clear.onclick = function(){
+          if (clear.dataset.armed){
+            Promise.all(done.map(function(i){ return deleteItem(WISHLIST_ID, i.id); }))
+              .then(function(){ lastSignature = ""; load(false); })
+              .catch(function(){ showError("一括削除に失敗しました。", function(){ load(false); }); });
+          } else {
+            clear.dataset.armed = "1"; clear.textContent = "ほんとに全部消す？";
+            setTimeout(function(){ delete clear.dataset.armed; clear.textContent = "やったことを全部消す"; }, 3000);
+          }
+        };
+        row.appendChild(clear);
+        body.appendChild(row);
+      }
+    }
+    load(false);
+    startPoll(load);
+  }
+
+  /* ---------- View: Trip list ---------- */
+  function renderTrips(){
+    setHeader("旅行一覧", "#/");
+    stopPoll();
+    app.innerHTML = '<div id="tripList"><div class="loading">読み込み中…</div></div>';
+    var box = document.getElementById("tripList");
+    var promises = TRIP_IDS.map(function(id){
+      return getDoc(id).then(function(f){
+        return { id: id, title: val(f,"title"), start: val(f,"startDate"), end: val(f,"endDate"), area: val(f,"area") };
+      }).catch(function(){ return null; });
+    });
+    Promise.all(promises).then(function(trips){
+      var ok = trips.filter(Boolean);
+      if (!ok.length){ box.innerHTML = '<div class="empty">旅行がまだありません。</div>'; return; }
+      box.innerHTML = "";
+      ok.forEach(function(t){
+        var a = document.createElement("a");
+        a.className = "card"; a.href = "#/trip/" + encodeURIComponent(t.id);
+        a.innerHTML = '<h2>🧳 ' + esc(t.title || "旅行") + '</h2>' +
+          '<p class="sub">' + esc(t.area || "") + '</p>' +
+          '<div class="trip-dates">' + esc(fmtDateRange(t.start, t.end)) + '</div>' +
+          '<span class="go">プランを見る →</span>';
+        box.appendChild(a);
+      });
+    }).catch(function(){
+      box.innerHTML = '<div class="err show">読み込みに失敗しました。</div>';
+    });
+  }
+
+  /* ---------- View: Trip detail ---------- */
+  function renderTripDetail(tripId){
+    setHeader("旅行プラン", "#/trips");
+    app.innerHTML =
+      '<div class="err" id="errBox"></div>' +
+      '<div id="tripHead"></div>' +
+      '<div id="tripBody"><div class="loading">読み込み中…</div></div>';
+    lastSignature = "";
+    var tripFields = null;
+
+    getDoc(tripId).then(function(f){
+      tripFields = f;
+      var head = document.getElementById("tripHead");
+      head.innerHTML = '<div class="card"><h2>🧳 ' + esc(val(f,"title") || "旅行") + '</h2>' +
+        '<p class="sub">' + esc(val(f,"area") || "") + '</p>' +
+        '<div class="trip-dates">' + esc(fmtDateRange(val(f,"startDate"), val(f,"endDate"))) + '</div></div>';
+      setHeader(val(f,"title") || "旅行プラン", "#/trips");
+    }).catch(function(){ /* head stays empty */ });
+
+    function load(isPoll){
+      listItems(tripId).then(function(items){
+        var sig = JSON.stringify(items.map(function(i){
+          var f = i.fields;
+          return [i.id, val(f,"kind"), val(f,"day"), val(f,"sortOrder"), val(f,"title"), val(f,"done"), val(f,"timeLabel")];
+        }));
+        if (isPoll && sig === lastSignature) return;
+        lastSignature = sig;
+        draw(items);
+      }).catch(function(){
+        if (!isPoll) document.getElementById("tripBody").innerHTML = "";
+        showError("読み込みに失敗しました。通信環境を確認してください。", function(){ load(false); });
+      });
+    }
+
+    function draw(items){
+      var body = document.getElementById("tripBody");
+      body.innerHTML = "";
+      var itin = items.filter(function(i){ return val(i.fields,"kind") === "itinerary"; });
+      var checks = items.filter(function(i){ return val(i.fields,"kind") === "checklist"; });
+      itin.sort(function(a,b){
+        var d = (val(a.fields,"day")||0) - (val(b.fields,"day")||0);
+        return d !== 0 ? d : (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0);
+      });
+      checks.sort(function(a,b){ return (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0); });
+
+      /* --- itinerary timeline by day --- */
+      var days = [];
+      itin.forEach(function(i){ var d = val(i.fields,"day") || 1; if (days.indexOf(d) < 0) days.push(d); });
+      days.sort(function(a,b){ return a - b; });
+      var startDate = tripFields ? val(tripFields, "startDate") : null;
+      days.forEach(function(day){
+        var head = document.createElement("div");
+        head.className = "day-head";
+        head.innerHTML = '<span class="d">' + day + '日目</span><span class="date">' + esc(dayDate(startDate, day)) + '</span>';
+        body.appendChild(head);
+        var ul = document.createElement("ul");
+        ul.className = "timeline";
+        itin.filter(function(i){ return (val(i.fields,"day")||1) === day; }).forEach(function(item){
+          var f = item.fields;
+          var li = document.createElement("li");
+          var detail = val(f, "detail") || "";
+          var detailHtml = esc(detail).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+          li.innerHTML =
+            '<div class="tl-time">' + esc(val(f,"timeLabel") || "") +
+              (val(f,"category") ? '<span class="tl-cat">' + esc(val(f,"category")) + '</span>' : '') + '</div>' +
+            '<div class="tl-title">' + esc(val(f,"title") || "") + '</div>' +
+            (val(f,"place") ? '<div class="tl-place">📍 ' + esc(val(f,"place")) + '</div>' : '') +
+            (detail ? '<div class="tl-detail">' + detailHtml + '</div>' : '');
+          var del = delButton(item.id, function(){
+            deleteItem(tripId, item.id)
+              .then(function(){ lastSignature = ""; load(false); })
+              .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
+          });
+          del.classList.add("tl-del");
+          li.appendChild(del);
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+      });
+
+      /* --- add itinerary form --- */
+      var addBox = document.createElement("div");
+      addBox.className = "addbox";
+      var maxDay = days.length ? Math.max.apply(null, days) : 1;
+      var dayOptions = "";
+      for (var d = 1; d <= Math.max(3, maxDay + 1); d++) dayOptions += '<option value="' + d + '">' + d + '日目</option>';
+      addBox.innerHTML =
+        '<h3>＋ 行程を追加</h3>' +
+        '<div class="grid">' +
+          '<select id="ai-day">' + dayOptions + '</select>' +
+          '<input type="text" id="ai-time" placeholder="時間（例 12:00–13:00）">' +
+          '<input type="text" id="ai-title" class="full" placeholder="タイトル">' +
+          '<input type="text" id="ai-place" placeholder="場所">' +
+          '<input type="text" id="ai-cat" placeholder="カテゴリ（観光・グルメ等）">' +
+          '<textarea id="ai-detail" placeholder="メモ・詳細"></textarea>' +
+        '</div>' +
+        '<button type="button" class="btn submit" id="ai-submit">行程に追加する</button>';
+      body.appendChild(addBox);
+      addBox.querySelector("#ai-submit").onclick = function(){
+        var day = parseInt(addBox.querySelector("#ai-day").value, 10) || 1;
+        var title = addBox.querySelector("#ai-title").value.trim();
+        if (!title){ alert("タイトルを入れてね"); return; }
+        var sameDay = itin.filter(function(i){ return (val(i.fields,"day")||1) === day; });
+        var maxSo = sameDay.reduce(function(m,i){ return Math.max(m, val(i.fields,"sortOrder")||0); }, 0);
+        var fields = {
+          kind: S("itinerary"), day: I(day),
+          timeLabel: S(addBox.querySelector("#ai-time").value.trim()),
+          title: S(title),
+          place: S(addBox.querySelector("#ai-place").value.trim()),
+          detail: S(addBox.querySelector("#ai-detail").value.trim()),
+          category: S(addBox.querySelector("#ai-cat").value.trim()),
+          sortOrder: I(maxSo + 1), createdAt: T(nowIso())
+        };
+        createItem(tripId, fields)
+          .then(function(){ lastSignature = ""; load(false); })
+          .catch(function(){ showError("行程の追加に失敗しました。", function(){ load(false); }); });
+      };
+
+      /* --- checklist --- */
+      var h = document.createElement("div");
+      h.className = "sec-title";
+      h.innerHTML = '✅ チェックリスト <span class="badge">' + checks.filter(function(i){ return val(i.fields,"done"); }).length + '/' + checks.length + '</span>';
+      body.appendChild(h);
+
+      var cform = document.createElement("form");
+      cform.className = "add";
+      cform.innerHTML = '<input type="text" placeholder="チェック項目を追加…" autocomplete="off"><button type="submit">追加</button>';
+      cform.onsubmit = function(ev){
+        ev.preventDefault();
+        var input = cform.querySelector("input");
+        var label = input.value.trim();
+        if (!label) return;
+        var maxSo = checks.reduce(function(m,i){ return Math.max(m, val(i.fields,"sortOrder")||0); }, 0);
+        input.disabled = true;
+        createItem(tripId, {
+          kind: S("checklist"), title: S(label), category: S(""), sortOrder: I(maxSo + 1),
+          done: B(false), createdAt: T(nowIso())
+        }).then(function(){ lastSignature = ""; load(false); })
+          .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); })
+          .then(function(){ input.disabled = false; input.value = ""; input.focus(); });
+      };
+      body.appendChild(cform);
+
+      if (!checks.length){
+        var e = document.createElement("div"); e.className = "empty"; e.textContent = "チェック項目はまだありません。";
+        body.appendChild(e);
+      } else {
+        var ul = document.createElement("ul"); ul.className = "list";
+        checks.forEach(function(item){
+          var isDone = !!val(item.fields, "done");
+          var li = document.createElement("li");
+          if (isDone) li.className = "done-item";
+          var chk = document.createElement("button");
+          chk.type = "button";
+          chk.className = "check" + (isDone ? " done" : "");
+          chk.textContent = isDone ? "✓" : "";
+          chk.onclick = function(){
+            patchItem(tripId, item.id, { done: B(!isDone) }, ["done"])
+              .then(function(){ lastSignature = ""; load(false); })
+              .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
+          };
+          var mid = document.createElement("div"); mid.className = "body";
+          var nm = document.createElement("div"); nm.className = "name";
+          nm.textContent = val(item.fields, "title") || "";
+          mid.appendChild(nm);
+          var cat = val(item.fields, "category");
+          if (cat){
+            var w = document.createElement("div"); w.className = "when"; w.textContent = cat;
+            mid.appendChild(w);
+          }
+          li.appendChild(chk); li.appendChild(mid);
+          li.appendChild(delButton(item.id, function(){
+            deleteItem(tripId, item.id)
+              .then(function(){ lastSignature = ""; load(false); })
+              .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
+          }));
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+      }
+    }
+    load(false);
+    startPoll(load);
+  }
+
+  /* ---------- Router ---------- */
+  function route(){
+    stopPoll();
+    var hash = location.hash || "#/";
+    var parts = hash.replace(/^#\//, "").split("/");
+    if (parts[0] === "wishlist") renderWishlist();
+    else if (parts[0] === "trips") renderTrips();
+    else if (parts[0] === "trip" && parts[1]) renderTripDetail(decodeURIComponent(parts[1]));
+    else renderHome();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+</body>
+</html>
