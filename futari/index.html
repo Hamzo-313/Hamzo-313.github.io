@@ -152,6 +152,65 @@
   .st-chip.on-considering{background:#fdf3d8; border-color:#e3c96a; color:#8a6d1f;}
   .st-chip.on-decided{background:var(--rose); border-color:var(--rose); color:#fff;}
   .st-chip.on-done{background:var(--ok); border-color:var(--ok); color:#fff;}
+  .me-bar{
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:10px 12px; margin-bottom:12px; box-shadow:var(--shadow); font-size:14px;
+  }
+  .me-chip{
+    border:1px solid var(--line); background:#fff; color:var(--ink-soft);
+    border-radius:999px; padding:6px 18px; font-size:14px; font-weight:700; cursor:pointer;
+    font-family:inherit;
+  }
+  .me-chip.on{background:var(--rose); border-color:var(--rose); color:#fff;}
+  .sort-bar{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 2px 12px; font-size:13px; color:var(--ink-soft);}
+  .vote-row{display:flex; align-items:center; gap:6px; margin-top:8px; flex-wrap:wrap;}
+  .vote-btn{
+    border:1px solid var(--line); background:#fff; color:var(--ink-soft);
+    border-radius:999px; padding:5px 13px; font-size:12px; font-weight:700; cursor:pointer;
+    font-family:inherit;
+  }
+  .vote-btn.mine{background:var(--rose-soft); border-color:var(--rose); color:var(--rose-dark);}
+  .vote-badge{font-size:11px; background:var(--cream2); color:var(--ink-soft); border-radius:999px; padding:1px 9px; font-weight:700;}
+  .vote-badge.mine{background:var(--rose); color:#fff;}
+  .cmt-toggle{
+    margin-top:8px; font-size:12px; font-weight:700; color:var(--rose-dark);
+    background:none; border:none; cursor:pointer; padding:2px 0; font-family:inherit;
+  }
+  .cmt-box{margin-top:6px;}
+  .cmt{background:var(--cream); border:1px solid var(--line); border-radius:10px; padding:7px 10px; margin-bottom:6px;}
+  .cmt-head{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-soft);}
+  .cmt-name{font-weight:700; color:var(--rose-dark);}
+  .cmt-head .del{margin-left:auto; font-size:13px;}
+  .cmt-text{font-size:13px; white-space:pre-wrap; word-break:break-word; margin-top:1px;}
+  .cmt-form{display:flex; gap:6px; margin-top:4px;}
+  .cmt-form input{
+    flex:1; min-width:0; border:1px solid var(--line); border-radius:10px;
+    padding:8px 10px; font-size:14px; background:#fff; color:var(--ink); font-family:inherit;
+  }
+  .cmt-form button{
+    background:var(--rose); color:#fff; border:none; border-radius:10px;
+    padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; white-space:nowrap;
+  }
+  .cand-side{display:flex; flex-direction:column; align-items:center; gap:3px; flex:0 0 auto;}
+  .move-btn{
+    background:#fff; border:1px solid var(--line); color:var(--ink-soft);
+    border-radius:8px; width:30px; height:26px; font-size:12px; cursor:pointer; padding:0; line-height:1;
+    font-family:inherit;
+  }
+  .move-btn:disabled{opacity:.3; cursor:default;}
+  .me-modal{
+    position:fixed; inset:0; background:rgba(74,63,53,.45); z-index:50;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .me-box{
+    background:#fff; border-radius:16px; padding:20px; width:100%; max-width:320px;
+    text-align:center; box-shadow:var(--shadow);
+  }
+  .me-title{font-size:16px; font-weight:700; margin-bottom:14px;}
+  .me-btns{display:flex; gap:10px;}
+  .me-btns .btn{flex:1; padding:12px; font-size:15px;}
+  .me-cancel{margin-top:12px; background:none; border:none; color:var(--ink-soft); font-size:13px; cursor:pointer; font-family:inherit;}
   .hidden{display:none !important;}
 </style>
 </head>
@@ -239,6 +298,44 @@
   function getDoc(listId){
     return fsReq("GET", "/lists/" + listId).then(function(d){ return d.fields || {}; });
   }
+  function getDocItem(listId, itemId){
+    return fsReq("GET", "/lists/" + listId + "/items/" + itemId).then(function(d){ return d.fields || {}; });
+  }
+  function getVotes(f){
+    var out = {};
+    if (f && f.votes && f.votes.mapValue && f.votes.mapValue.fields){
+      var mf = f.votes.mapValue.fields;
+      for (var k in mf){ if (mf[k] && mf[k].booleanValue) out[k] = true; }
+    }
+    return out;
+  }
+  function votesField(votes){
+    var fields = {};
+    if (votes.natsuki) fields.natsuki = B(true);
+    if (votes.shiori) fields.shiori = B(true);
+    return { mapValue: { fields: fields } };
+  }
+  function getComments(f){
+    var out = [];
+    if (f && f.comments && f.comments.arrayValue && f.comments.arrayValue.values){
+      f.comments.arrayValue.values.forEach(function(v){
+        if (!v.mapValue || !v.mapValue.fields) return;
+        var cf = v.mapValue.fields;
+        out.push({ by: val(cf, "by") || "", text: val(cf, "text") || "", at: val(cf, "at") || "" });
+      });
+    }
+    return out;
+  }
+  function commentsField(comments){
+    return { arrayValue: { values: comments.map(function(c){
+      return { mapValue: { fields: { by: S(c.by), text: S(c.text), at: S(c.at) } } };
+    }) } };
+  }
+  function priceNum(s){
+    if (!s) return null;
+    var m = String(s).replace(/,/g, "").match(/\d+/);
+    return m ? parseInt(m[0], 10) : null;
+  }
 
   /* ---------- UI helpers ---------- */
   function esc(s){
@@ -255,6 +352,13 @@
     var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
     if (sameDay) return "今日 " + hh + ":" + mm + " に達成";
     return (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm + " に達成";
+  }
+  function fmtShort(iso){
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm;
   }
   function fmtDateRange(s, e){
     function p(x){
@@ -711,17 +815,40 @@
     for (var i = 0; i < STATUS_LIST.length; i++) if (STATUS_LIST[i].key === key) return STATUS_LIST[i].label;
     return "検討中";
   }
+  var PEOPLE = [
+    { key: "natsuki", label: "なつき" },
+    { key: "shiori", label: "しおり" }
+  ];
+  function personLabel(key){
+    for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].key === key) return PEOPLE[i].label;
+    return key || "";
+  }
   function renderCandidates(){
     setHeader("候補リスト", "#/");
     app.innerHTML =
       '<div class="err" id="errBox"></div>' +
       '<div id="candBody"><div class="loading">読み込み中…</div></div>';
     lastSignature = "";
+    var me = "";
+    try { me = localStorage.getItem("futari-me") || ""; } catch (e) {}
+    if (me !== "natsuki" && me !== "shiori") me = "";
+    var sortKey = "recommended";
+    try { sortKey = localStorage.getItem("futari-cand-sort") || "recommended"; } catch (e) {}
+    var openComments = {};
+    var commentDrafts = {};
+    var SORTS = [
+      { key: "recommended", label: "おすすめ順" },
+      { key: "popular", label: "人気順" },
+      { key: "price", label: "価格が安い順" },
+      { key: "newest", label: "新しい順" }
+    ];
+    function redraw(){ lastSignature = ""; load(false); }
     function load(isPoll){
       listItems(CANDIDATES_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
           var f = i.fields;
-          return [i.id, val(f,"genre"), val(f,"title"), val(f,"url"), val(f,"price"), val(f,"note"), val(f,"status"), val(f,"sortOrder")];
+          return [i.id, val(f,"genre"), val(f,"title"), val(f,"url"), val(f,"price"), val(f,"note"), val(f,"status"), val(f,"sortOrder"), val(f,"createdAt"),
+            f.votes ? JSON.stringify(f.votes) : "", f.comments ? JSON.stringify(f.comments) : ""];
         }));
         if (isPoll && sig === lastSignature) return;
         lastSignature = sig;
@@ -730,6 +857,112 @@
         if (!isPoll) document.getElementById("candBody").innerHTML = "";
         showError("読み込みに失敗しました。通信環境を確認してください。", function(){ load(false); });
       });
+    }
+    function ensureMe(cb){
+      if (me){ cb(); return; }
+      var overlay = document.createElement("div");
+      overlay.className = "me-modal";
+      var box = document.createElement("div");
+      box.className = "me-box";
+      var title = document.createElement("div");
+      title.className = "me-title"; title.textContent = "あなたはどっち？";
+      box.appendChild(title);
+      var btns = document.createElement("div");
+      btns.className = "me-btns";
+      PEOPLE.forEach(function(p){
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn"; b.textContent = p.label;
+        b.onclick = function(){
+          me = p.key;
+          try { localStorage.setItem("futari-me", me); } catch (e) {}
+          if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+          redraw();
+          cb();
+        };
+        btns.appendChild(b);
+      });
+      box.appendChild(btns);
+      var cancel = document.createElement("button");
+      cancel.type = "button"; cancel.className = "me-cancel"; cancel.textContent = "やめる";
+      cancel.onclick = function(){ if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+      box.appendChild(cancel);
+      overlay.appendChild(box);
+      overlay.onclick = function(ev){ if (ev.target === overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+      document.body.appendChild(overlay);
+    }
+    function voteCount(item){
+      var v = getVotes(item.fields);
+      return (v.natsuki ? 1 : 0) + (v.shiori ? 1 : 0);
+    }
+    function sortGroup(group){
+      var arr = group.slice();
+      function so(i){ return val(i.fields, "sortOrder") || 0; }
+      if (sortKey === "popular"){
+        arr.sort(function(a, b){ var d = voteCount(b) - voteCount(a); return d !== 0 ? d : so(a) - so(b); });
+      } else if (sortKey === "price"){
+        arr.sort(function(a, b){
+          var pa = priceNum(val(a.fields, "price")), pb = priceNum(val(b.fields, "price"));
+          if (pa === null && pb === null) return so(a) - so(b);
+          if (pa === null) return 1;
+          if (pb === null) return -1;
+          return pa !== pb ? pa - pb : so(a) - so(b);
+        });
+      } else if (sortKey === "newest"){
+        arr.sort(function(a, b){
+          var d = String(val(b.fields, "createdAt") || "").localeCompare(String(val(a.fields, "createdAt") || ""));
+          return d !== 0 ? d : so(a) - so(b);
+        });
+      } else {
+        arr.sort(function(a, b){ return so(a) - so(b); });
+      }
+      return arr;
+    }
+    function moveItem(orderedGroup, idx, dir){
+      var j = idx + dir;
+      if (j < 0 || j >= orderedGroup.length) return;
+      var orders = orderedGroup.map(function(i){ return val(i.fields, "sortOrder") || 0; })
+        .sort(function(a, b){ return a - b; });
+      var reordered = orderedGroup.slice();
+      var tmp = reordered[idx]; reordered[idx] = reordered[j]; reordered[j] = tmp;
+      var jobs = [];
+      reordered.forEach(function(item, k){
+        if ((val(item.fields, "sortOrder") || 0) !== orders[k]){
+          jobs.push(patchItem(CANDIDATES_ID, item.id, { sortOrder: I(orders[k]) }, ["sortOrder"]));
+        }
+      });
+      if (!jobs.length) return;
+      Promise.all(jobs).then(redraw).catch(function(){ showError("並べ替えに失敗しました。", redraw); });
+    }
+    function toggleVote(item){
+      ensureMe(function(){
+        getDocItem(CANDIDATES_ID, item.id).then(function(f){
+          var votes = getVotes(f);
+          if (votes[me]) delete votes[me]; else votes[me] = true;
+          return patchItem(CANDIDATES_ID, item.id, { votes: votesField(votes) }, ["votes"]);
+        }).then(redraw).catch(function(){ showError("投票に失敗しました。", redraw); });
+      });
+    }
+    function postComment(item, text){
+      ensureMe(function(){
+        getDocItem(CANDIDATES_ID, item.id).then(function(f){
+          var comments = getComments(f);
+          comments.push({ by: me, text: text, at: nowIso() });
+          return patchItem(CANDIDATES_ID, item.id, { comments: commentsField(comments) }, ["comments"]);
+        }).then(function(){ delete commentDrafts[item.id]; redraw(); })
+          .catch(function(){ showError("コメントの投稿に失敗しました。", redraw); });
+      });
+    }
+    function deleteComment(item, target){
+      getDocItem(CANDIDATES_ID, item.id).then(function(f){
+        var comments = getComments(f);
+        var idx = -1;
+        for (var i = 0; i < comments.length; i++){
+          if (comments[i].by === target.by && comments[i].text === target.text && comments[i].at === target.at){ idx = i; break; }
+        }
+        if (idx < 0) return null;
+        comments.splice(idx, 1);
+        return patchItem(CANDIDATES_ID, item.id, { comments: commentsField(comments) }, ["comments"]);
+      }).then(redraw).catch(function(){ showError("コメントの削除に失敗しました。", redraw); });
     }
     function draw(items){
       items.sort(function(a,b){ return (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0); });
@@ -740,6 +973,46 @@
       });
       var body = document.getElementById("candBody");
       body.innerHTML = "";
+
+      /* --- who am I --- */
+      var meBar = document.createElement("div");
+      meBar.className = "me-bar";
+      var meLabel = document.createElement("span");
+      meLabel.textContent = "わたしは：";
+      meBar.appendChild(meLabel);
+      PEOPLE.forEach(function(p){
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "me-chip" + (me === p.key ? " on" : "");
+        chip.textContent = p.label;
+        chip.onclick = function(){
+          me = p.key;
+          try { localStorage.setItem("futari-me", me); } catch (e) {}
+          redraw();
+        };
+        meBar.appendChild(chip);
+      });
+      body.appendChild(meBar);
+
+      /* --- sort bar --- */
+      var sortBar = document.createElement("div");
+      sortBar.className = "sort-bar";
+      var sLabel = document.createElement("span");
+      sLabel.textContent = "並び替え：";
+      sortBar.appendChild(sLabel);
+      SORTS.forEach(function(s){
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "st-chip" + (sortKey === s.key ? " on-decided" : "");
+        chip.textContent = s.label;
+        chip.onclick = function(){
+          sortKey = s.key;
+          try { localStorage.setItem("futari-cand-sort", sortKey); } catch (e) {}
+          redraw();
+        };
+        sortBar.appendChild(chip);
+      });
+      body.appendChild(sortBar);
 
       /* --- add form --- */
       var addBox = document.createElement("div");
@@ -793,7 +1066,11 @@
         return;
       }
       genres.forEach(function(g){
-        var group = items.filter(function(i){ return (val(i.fields,"genre") || "その他") === g; });
+        var rawGroup = items.filter(function(i){ return (val(i.fields,"genre") || "その他") === g; });
+        var group = sortGroup(rawGroup);
+        var recommended = rawGroup.slice().sort(function(a, b){
+          return (val(a.fields, "sortOrder") || 0) - (val(b.fields, "sortOrder") || 0);
+        });
         var head = document.createElement("div");
         head.className = "genre-head";
         head.innerHTML = esc(g) + ' <span class="badge">' + group.length + '件</span>';
@@ -845,12 +1122,111 @@
             row.appendChild(chip);
           });
           mid.appendChild(row);
+
+          /* --- votes --- */
+          var votes = getVotes(f);
+          var vrow = document.createElement("div");
+          vrow.className = "vote-row";
+          var vbtn = document.createElement("button");
+          vbtn.type = "button";
+          var cnt = voteCount(item);
+          vbtn.className = "vote-btn" + (me && votes[me] ? " mine" : "");
+          vbtn.textContent = "👍 いいね" + (cnt ? " " + cnt : "");
+          vbtn.onclick = function(){ toggleVote(item); };
+          vrow.appendChild(vbtn);
+          PEOPLE.forEach(function(p){
+            if (votes[p.key]){
+              var bd = document.createElement("span");
+              bd.className = "vote-badge" + (me === p.key ? " mine" : "");
+              bd.textContent = p.label;
+              vrow.appendChild(bd);
+            }
+          });
+          mid.appendChild(vrow);
+
+          /* --- comments --- */
+          var comments = getComments(f);
+          var isOpen = !!openComments[item.id];
+          var ctog = document.createElement("button");
+          ctog.type = "button";
+          ctog.className = "cmt-toggle";
+          ctog.textContent = "💬 コメント（" + comments.length + "件）" + (isOpen ? " ▲" : " ▼");
+          var cbox = document.createElement("div");
+          cbox.className = "cmt-box" + (isOpen ? "" : " hidden");
+          ctog.onclick = function(){
+            openComments[item.id] = !openComments[item.id];
+            cbox.classList.toggle("hidden", !openComments[item.id]);
+            ctog.textContent = "💬 コメント（" + comments.length + "件）" + (openComments[item.id] ? " ▲" : " ▼");
+          };
+          mid.appendChild(ctog);
+          comments.forEach(function(c, ci){
+            var cdiv = document.createElement("div");
+            cdiv.className = "cmt";
+            var chead = document.createElement("div");
+            chead.className = "cmt-head";
+            var cn = document.createElement("span");
+            cn.className = "cmt-name"; cn.textContent = personLabel(c.by);
+            chead.appendChild(cn);
+            var cd = document.createElement("span");
+            cd.textContent = fmtShort(c.at);
+            chead.appendChild(cd);
+            if (me && c.by === me){
+              chead.appendChild(delButton(item.id + ":c:" + ci, function(){ deleteComment(item, c); }));
+            }
+            cdiv.appendChild(chead);
+            var ctext = document.createElement("div");
+            ctext.className = "cmt-text"; ctext.textContent = c.text;
+            cdiv.appendChild(ctext);
+            cbox.appendChild(cdiv);
+          });
+          var cform = document.createElement("div");
+          cform.className = "cmt-form";
+          var cinput = document.createElement("input");
+          cinput.type = "text";
+          cinput.placeholder = "コメントを書く…";
+          cinput.value = commentDrafts[item.id] || "";
+          cinput.addEventListener("input", function(){ commentDrafts[item.id] = cinput.value; });
+          var cbtn = document.createElement("button");
+          cbtn.type = "button"; cbtn.textContent = "送信";
+          function submitComment(){
+            var text = cinput.value.trim();
+            if (!text) return;
+            openComments[item.id] = true;
+            postComment(item, text);
+          }
+          cbtn.onclick = submitComment;
+          cinput.addEventListener("keydown", function(ev){
+            if (ev.key === "Enter"){ ev.preventDefault(); submitComment(); }
+          });
+          cform.appendChild(cinput);
+          cform.appendChild(cbtn);
+          cbox.appendChild(cform);
+          mid.appendChild(cbox);
+
           li.appendChild(mid);
-          li.appendChild(delButton(item.id, function(){
+
+          /* --- side: move buttons + delete --- */
+          var side = document.createElement("div");
+          side.className = "cand-side";
+          if (sortKey === "recommended"){
+            var recIdx = recommended.indexOf(item);
+            var up = document.createElement("button");
+            up.type = "button"; up.className = "move-btn"; up.textContent = "↑"; up.title = "上へ";
+            if (recIdx <= 0) up.disabled = true;
+            up.onclick = function(){ moveItem(recommended, recIdx, -1); };
+            var down = document.createElement("button");
+            down.type = "button"; down.className = "move-btn"; down.textContent = "↓"; down.title = "下へ";
+            if (recIdx >= recommended.length - 1) down.disabled = true;
+            down.onclick = function(){ moveItem(recommended, recIdx, 1); };
+            side.appendChild(up);
+            side.appendChild(down);
+          }
+          side.appendChild(delButton(item.id, function(){
             deleteItem(CANDIDATES_ID, item.id)
               .then(function(){ lastSignature = ""; load(false); })
               .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
           }));
+          li.appendChild(side);
           ul.appendChild(li);
         });
         body.appendChild(ul);
