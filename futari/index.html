@@ -228,6 +228,9 @@
   .prio.high{background:var(--rose); border-color:var(--rose); color:#fff;}
   .prio.mid{background:var(--rose-soft); color:var(--rose-dark); border-color:var(--rose-soft);}
   form.add select{border:1px solid var(--line); border-radius:10px; padding:0 6px; font-size:13px; background:#fff; color:var(--ink);}
+  .budget-btn{border:none; background:none; color:var(--ink-soft); font-size:12px; padding:2px 4px; margin-top:5px; margin-left:4px; cursor:pointer; text-decoration:underline dotted;}
+  form.add{flex-wrap:wrap;}
+  form.add input.budget{flex:1 1 100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:15px; background:#fff; color:var(--ink);}
 </style>
 </head>
 <body>
@@ -625,7 +628,7 @@
     function load(isPoll){
       listItems(BUYLIST_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
-          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order"), val(i.fields,"priority")];
+          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order"), val(i.fields,"priority"), val(i.fields,"budget")];
         }));
         if (isPoll && sig === lastSignature) return;
         lastSignature = sig;
@@ -651,7 +654,7 @@
       body.innerHTML = "";
       var form = document.createElement("form");
       form.className = "add";
-      form.innerHTML = '<input type="text" placeholder="買いたいものを追加…" autocomplete="off"><select><option value="high">優先度：高</option><option value="mid" selected>優先度：中</option><option value="low">優先度：低</option></select><button type="submit">追加</button>';
+      form.innerHTML = '<input type="text" placeholder="買いたいものを追加…" autocomplete="off"><input type="text" class="budget" placeholder="予算感（例：〜5,000円）" autocomplete="off"><select><option value="high">優先度：高</option><option value="mid" selected>優先度：中</option><option value="low">優先度：低</option></select><button type="submit">追加</button>';
       form.onsubmit = function(ev){
         ev.preventDefault();
         var input = form.querySelector("input");
@@ -661,10 +664,11 @@
         input.disabled = true;
         createItem(BUYLIST_ID, {
           name: S(name), done: B(false), order: I(maxOrder + 1), createdAt: T(nowIso()),
-          priority: S(form.querySelector("select").value)
+          priority: S(form.querySelector("select").value),
+          budget: S(form.querySelector(".budget").value.trim())
         }).then(function(){ lastSignature = ""; load(false); })
           .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); })
-          .then(function(){ input.disabled = false; input.value = ""; input.focus(); });
+          .then(function(){ input.disabled = false; input.value = ""; form.querySelector(".budget").value = ""; input.focus(); });
       };
       body.appendChild(form);
 
@@ -705,6 +709,19 @@
             .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
         };
         mid.appendChild(pb);
+        var bb = document.createElement("button");
+        bb.type = "button";
+        bb.className = "budget-btn";
+        var bv = val(item.fields, "budget") || "";
+        bb.textContent = bv ? ("予算：" + bv) : "予算を設定";
+        bb.onclick = function(){
+          var nv = prompt("予算感を入力（例：〜5,000円）", val(item.fields, "budget") || "");
+          if (nv === null) return;
+          patchItem(BUYLIST_ID, item.id, { budget: S(nv.trim()) }, ["budget"])
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
+        };
+        mid.appendChild(bb);
         if (isDone){
           var w = document.createElement("div");
           w.className = "when"; w.textContent = fmtWhen(val(item.fields, "completedAt"));
