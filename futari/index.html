@@ -869,7 +869,7 @@
       listItems(CANDIDATES_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
           var f = i.fields;
-          return [i.id, val(f,"title"), val(f,"imageUrl"), val(f,"price"), val(f,"budget"), val(f,"priority"), val(f,"status"), val(f,"sortOrder")];
+          return [i.id, val(f,"title"), val(f,"imageUrl"), val(f,"price"), val(f,"budget"), val(f,"priority"), val(f,"status"), val(f,"sortOrder"), val(f,"parentId")];
         }));
         if (isPoll && sig === lastSignature) return;
         lastSignature = sig;
@@ -880,6 +880,15 @@
       });
     }
     function draw(items){
+      var candByParent = {}, candImg = {};
+      items.forEach(function(ci){
+        var p = val(ci.fields, "parentId");
+        if (p){
+          candByParent[p] = (candByParent[p] || 0) + 1;
+          if (!candImg[p] && val(ci.fields, "imageUrl")) candImg[p] = val(ci.fields, "imageUrl");
+        }
+      });
+      items = items.filter(function(i){ return !val(i.fields, "parentId"); });
       items.sort(function(a, b){
         var da = (val(a.fields,"status") === "done") ? 1 : 0;
         var db = (val(b.fields,"status") === "done") ? 1 : 0;
@@ -923,7 +932,7 @@
         var card = document.createElement("a");
         card.className = "buy-card" + (status === "done" ? " done" : "");
         card.href = "#/item/" + encodeURIComponent(item.id);
-        var img = val(f, "imageUrl");
+        var img = val(f, "imageUrl") || candImg[item.id] || "";
         if (img){
           var th = document.createElement("img");
           th.className = "buy-thumb"; th.src = img; th.alt = ""; th.loading = "lazy";
@@ -951,6 +960,12 @@
         var st = document.createElement("span");
         st.className = "st-label"; st.textContent = statusLabel(status);
         meta.appendChild(st);
+        var nc = candByParent[item.id] || 0;
+        if (nc){
+          var cs2 = document.createElement("span");
+          cs2.textContent = "候補" + nc + "件";
+          meta.appendChild(cs2);
+        }
         main.appendChild(meta);
         card.appendChild(main);
         var ar = document.createElement("span");
@@ -963,9 +978,10 @@
     startPoll(load);
   }
 
-  /* ---------- View: Item detail ---------- */
-  function renderItemDetail(itemId){
-    setHeader("詳細", "#/candidates");
+  /* ---------- View: Item / candidate detail ---------- */
+  function renderDetail(itemId, mode){
+    var isCand = mode === "cand";
+    setHeader(isCand ? "候補の詳細" : "詳細", "#/candidates");
     stopPoll();
     app.innerHTML =
       '<div class="err" id="errBox"></div>' +
@@ -1016,8 +1032,7 @@
     }
     function load(){
       getDocItem(CANDIDATES_ID, itemId).then(function(f){
-        if (!f || !f.title && !f.genre && !f.status){ draw(null); return; }
-        draw(f);
+        draw(f || null);
       }).catch(function(){
         showError("読み込みに失敗しました。通信環境を確認してください。", load);
       });
@@ -1025,13 +1040,14 @@
     function draw(f){
       var body = document.getElementById("itemBody");
       body.innerHTML = "";
-      if (!f){
+      if (!f || (!f.title && !f.status)){
         var nf = document.createElement("div");
-        nf.className = "empty"; nf.textContent = "アイテムが見つかりませんでした。";
+        nf.className = "empty"; nf.textContent = "見つかりませんでした。";
         body.appendChild(nf);
         return;
       }
-      var item = { id: itemId, fields: f };
+      var parentId = val(f, "parentId") || "";
+      if (isCand && parentId) setHeader("候補の詳細", "#/item/" + encodeURIComponent(parentId));
       var status = val(f, "status") || "considering";
 
       var meBar = document.createElement("div");
@@ -1062,7 +1078,7 @@
         body.appendChild(big);
       }
       var link = val(f, "url");
-      if (link){
+      if (isCand && link){
         var la = document.createElement("a");
         la.className = "cand-link"; la.href = link; la.target = "_blank"; la.rel = "noopener";
         la.textContent = "🔗 商品ページを見る";
@@ -1071,71 +1087,96 @@
 
       var box = document.createElement("div");
       box.className = "addbox";
-      box.innerHTML =
-        '<h3>詳細を編集</h3>' +
-        '<div class="grid">' +
-          '<input type="text" id="it-title" class="full" placeholder="名前">' +
-          '<input type="text" id="it-url" class="full" placeholder="リンク（商品ページのURL）">' +
-          '<input type="text" id="it-image" class="full" placeholder="画像URL（任意）">' +
-          '<div class="imgfetch-row">' +
-            '<button type="button" class="btn ghost small" id="it-fetchimg">リンクから画像を取得</button>' +
-            '<span class="stat" id="it-imgstat"></span>' +
-            '<img id="it-imgprev" class="hidden" alt="">' +
+      if (isCand){
+        box.innerHTML =
+          '<h3>候補の詳細を編集</h3>' +
+          '<div class="grid">' +
+            '<input type="text" id="it-title" class="full" placeholder="名前">' +
+            '<input type="text" id="it-url" class="full" placeholder="リンク（商品ページのURL）">' +
+            '<input type="text" id="it-image" class="full" placeholder="画像URL（任意）">' +
+            '<div class="imgfetch-row">' +
+              '<button type="button" class="btn ghost small" id="it-fetchimg">リンクから画像を取得</button>' +
+              '<span class="stat" id="it-imgstat"></span>' +
+              '<img id="it-imgprev" class="hidden" alt="">' +
+            '</div>' +
+            '<input type="text" id="it-price" placeholder="価格（例 ¥12,800）">' +
+            '<textarea id="it-note" placeholder="メモ"></textarea>' +
           '</div>' +
-          '<input type="text" id="it-price" placeholder="価格（例 ¥12,800）">' +
-          '<input type="text" id="it-budget" placeholder="予算感（例 〜30,000円）">' +
-          '<select id="it-prio"><option value="high">優先度：高</option><option value="mid">優先度：中</option><option value="low">優先度：低</option></select>' +
-          '<textarea id="it-note" placeholder="メモ"></textarea>' +
-        '</div>' +
-        '<button type="button" class="btn submit" id="it-save">保存する</button>' +
-        '<div class="saved-note" id="it-saved"></div>';
+          '<button type="button" class="btn submit" id="it-save">保存する</button>' +
+          '<div class="saved-note" id="it-saved"></div>';
+      } else {
+        box.innerHTML =
+          '<h3>詳細を編集</h3>' +
+          '<div class="grid">' +
+            '<input type="text" id="it-title" class="full" placeholder="名前（例 表札）">' +
+            '<select id="it-prio"><option value="high">優先度：高</option><option value="mid">優先度：中</option><option value="low">優先度：低</option></select>' +
+            '<input type="text" id="it-budget" placeholder="予算感（例 〜30,000円）">' +
+            '<textarea id="it-note" placeholder="メモ"></textarea>' +
+          '</div>' +
+          '<button type="button" class="btn submit" id="it-save">保存する</button>' +
+          '<div class="saved-note" id="it-saved"></div>';
+      }
       body.appendChild(box);
       box.querySelector("#it-title").value = val(f, "title") || "";
-      box.querySelector("#it-url").value = link;
-      box.querySelector("#it-image").value = imgUrl;
-      box.querySelector("#it-price").value = val(f, "price") || "";
-      box.querySelector("#it-budget").value = val(f, "budget") || "";
-      box.querySelector("#it-prio").value = val(f, "priority") || "mid";
       box.querySelector("#it-note").value = val(f, "note") || "";
-      var imgInput = box.querySelector("#it-image");
-      var imgPrev = box.querySelector("#it-imgprev");
-      var imgStat = box.querySelector("#it-imgstat");
-      function showImgPrev(){
-        var v = imgInput.value.trim();
-        if (v){ imgPrev.src = v; imgPrev.classList.remove("hidden"); }
-        else imgPrev.classList.add("hidden");
-      }
-      imgPrev.onerror = function(){ imgPrev.classList.add("hidden"); };
-      imgInput.addEventListener("input", showImgPrev);
-      showImgPrev();
-      var imgFetching = false;
-      box.querySelector("#it-fetchimg").onclick = function(){
-        var u = box.querySelector("#it-url").value.trim();
-        if (!u || imgFetching) return;
-        imgFetching = true;
-        imgStat.textContent = "取得中…";
-        fetch("https://api.microlink.io?url=" + encodeURIComponent(u))
-          .then(function(r){ return r.json(); })
-          .then(function(d){
-            imgFetching = false;
-            var iu = d && d.data && d.data.image && d.data.image.url;
-            if (iu){ imgInput.value = iu; imgStat.textContent = "画像を取得しました ✓"; showImgPrev(); }
-            else imgStat.textContent = "";
-          })
-          .catch(function(){ imgFetching = false; imgStat.textContent = ""; });
-      };
-      box.querySelector("#it-save").onclick = function(){
-        var fields = {
-          title: S(box.querySelector("#it-title").value.trim()),
-          url: S(box.querySelector("#it-url").value.trim()),
-          imageUrl: S(imgInput.value.trim()),
-          price: S(box.querySelector("#it-price").value.trim()),
-          budget: S(box.querySelector("#it-budget").value.trim()),
-          priority: S(box.querySelector("#it-prio").value),
-          note: S(box.querySelector("#it-note").value.trim())
+      if (isCand){
+        box.querySelector("#it-url").value = link;
+        box.querySelector("#it-image").value = imgUrl;
+        box.querySelector("#it-price").value = val(f, "price") || "";
+        var imgInput = box.querySelector("#it-image");
+        var imgPrev = box.querySelector("#it-imgprev");
+        var imgStat = box.querySelector("#it-imgstat");
+        function showImgPrev(){
+          var v = imgInput.value.trim();
+          if (v){ imgPrev.src = v; imgPrev.classList.remove("hidden"); }
+          else imgPrev.classList.add("hidden");
+        }
+        imgPrev.onerror = function(){ imgPrev.classList.add("hidden"); };
+        imgInput.addEventListener("input", showImgPrev);
+        showImgPrev();
+        var imgFetching = false;
+        box.querySelector("#it-fetchimg").onclick = function(){
+          var u = box.querySelector("#it-url").value.trim();
+          if (!u || imgFetching) return;
+          imgFetching = true;
+          imgStat.textContent = "取得中…";
+          fetch("https://api.microlink.io?url=" + encodeURIComponent(u))
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              imgFetching = false;
+              var iu = d && d.data && d.data.image && d.data.image.url;
+              if (iu){ imgInput.value = iu; imgStat.textContent = "画像を取得しました ✓"; showImgPrev(); }
+              else imgStat.textContent = "";
+            })
+            .catch(function(){ imgFetching = false; imgStat.textContent = ""; });
         };
-        if (!fields.title.stringValue){ alert("名前を入れてね"); return; }
-        patchItem(CANDIDATES_ID, itemId, fields, ["title","url","imageUrl","price","budget","priority","note"])
+      } else {
+        box.querySelector("#it-prio").value = val(f, "priority") || "mid";
+        box.querySelector("#it-budget").value = val(f, "budget") || "";
+      }
+      box.querySelector("#it-save").onclick = function(){
+        var title = box.querySelector("#it-title").value.trim();
+        if (!title){ alert("名前を入れてね"); return; }
+        var fields, masks;
+        if (isCand){
+          fields = {
+            title: S(title),
+            url: S(box.querySelector("#it-url").value.trim()),
+            imageUrl: S(box.querySelector("#it-image").value.trim()),
+            price: S(box.querySelector("#it-price").value.trim()),
+            note: S(box.querySelector("#it-note").value.trim())
+          };
+          masks = ["title","url","imageUrl","price","note"];
+        } else {
+          fields = {
+            title: S(title),
+            priority: S(box.querySelector("#it-prio").value),
+            budget: S(box.querySelector("#it-budget").value.trim()),
+            note: S(box.querySelector("#it-note").value.trim())
+          };
+          masks = ["title","priority","budget","note"];
+        }
+        patchItem(CANDIDATES_ID, itemId, fields, masks)
           .then(function(){
             var sv = box.querySelector("#it-saved");
             if (sv) sv.textContent = "保存しました ✓";
@@ -1160,33 +1201,118 @@
       });
       body.appendChild(srow);
 
-      var votes = getVotes(f);
-      var cnt = (votes.natsuki ? 1 : 0) + (votes.shiori ? 1 : 0);
-      var vrow = document.createElement("div");
-      vrow.className = "vote-row";
-      var vbtn = document.createElement("button");
-      vbtn.type = "button";
-      vbtn.className = "vote-btn" + (me && votes[me] ? " mine" : "");
-      vbtn.textContent = "👍 いいね" + (cnt ? " " + cnt : "");
-      vbtn.onclick = function(){
-        ensureMe(function(){
-          getDocItem(CANDIDATES_ID, itemId).then(function(f2){
-            var v = getVotes(f2);
-            if (v[me]) delete v[me]; else v[me] = true;
-            return patchItem(CANDIDATES_ID, itemId, { votes: votesField(v) }, ["votes"]);
-          }).then(load).catch(function(){ showError("投票に失敗しました。", load); });
+      if (isCand){
+        var votes = getVotes(f);
+        var cnt = (votes.natsuki ? 1 : 0) + (votes.shiori ? 1 : 0);
+        var vrow = document.createElement("div");
+        vrow.className = "vote-row";
+        var vbtn = document.createElement("button");
+        vbtn.type = "button";
+        vbtn.className = "vote-btn" + (me && votes[me] ? " mine" : "");
+        vbtn.textContent = "👍 いいね" + (cnt ? " " + cnt : "");
+        vbtn.onclick = function(){
+          ensureMe(function(){
+            getDocItem(CANDIDATES_ID, itemId).then(function(f2){
+              var v = getVotes(f2);
+              if (v[me]) delete v[me]; else v[me] = true;
+              return patchItem(CANDIDATES_ID, itemId, { votes: votesField(v) }, ["votes"]);
+            }).then(load).catch(function(){ showError("投票に失敗しました。", load); });
+          });
+        };
+        vrow.appendChild(vbtn);
+        PEOPLE.forEach(function(p){
+          if (votes[p.key]){
+            var bd = document.createElement("span");
+            bd.className = "vote-badge" + (me === p.key ? " mine" : "");
+            bd.textContent = p.label;
+            vrow.appendChild(bd);
+          }
         });
-      };
-      vrow.appendChild(vbtn);
-      PEOPLE.forEach(function(p){
-        if (votes[p.key]){
-          var bd = document.createElement("span");
-          bd.className = "vote-badge" + (me === p.key ? " mine" : "");
-          bd.textContent = p.label;
-          vrow.appendChild(bd);
-        }
-      });
-      body.appendChild(vrow);
+        body.appendChild(vrow);
+      }
+
+      if (!isCand){
+        var ch2 = document.createElement("div");
+        ch2.className = "sec-title";
+        ch2.innerHTML = '候補リスト <span class="badge" id="candCount"></span>';
+        body.appendChild(ch2);
+        var candBox = document.createElement("div");
+        body.appendChild(candBox);
+        var cform2 = document.createElement("form");
+        cform2.className = "add";
+        cform2.innerHTML = '<input type="text" placeholder="候補を追加（例 かたちラボ シール式）" autocomplete="off"><button type="submit">追加</button>';
+        body.appendChild(cform2);
+        listItems(CANDIDATES_ID).then(function(all){
+          var cands = all.filter(function(ci){ return val(ci.fields, "parentId") === itemId; });
+          cands.sort(function(a, b){ return (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0); });
+          var cntEl = document.getElementById("candCount");
+          if (cntEl) cntEl.textContent = cands.length + "件";
+          if (!cands.length){
+            var ce = document.createElement("div");
+            ce.className = "empty";
+            ce.textContent = "候補はまだありません。下のフォームから追加してみよう！";
+            candBox.appendChild(ce);
+          }
+          cands.forEach(function(ci){
+            var cf = ci.fields;
+            var cst = val(cf, "status") || "considering";
+            var card = document.createElement("a");
+            card.className = "buy-card" + (cst === "done" ? " done" : "");
+            card.href = "#/cand/" + encodeURIComponent(ci.id);
+            var cimg = val(cf, "imageUrl");
+            if (cimg){
+              var th = document.createElement("img");
+              th.className = "buy-thumb"; th.src = cimg; th.alt = ""; th.loading = "lazy";
+              th.onerror = function(){ if (th.parentNode) th.parentNode.removeChild(th); };
+              card.appendChild(th);
+            }
+            var cmain = document.createElement("div");
+            cmain.className = "buy-main";
+            var cnm = document.createElement("div");
+            cnm.className = "name"; cnm.textContent = val(cf, "title") || "";
+            cmain.appendChild(cnm);
+            var cmeta = document.createElement("div");
+            cmeta.className = "buy-meta";
+            var cp = val(cf, "price");
+            if (cp){
+              var cps = document.createElement("span");
+              cps.textContent = cp;
+              cmeta.appendChild(cps);
+            }
+            var cv = getVotes(cf);
+            var ccnt = (cv.natsuki ? 1 : 0) + (cv.shiori ? 1 : 0);
+            if (ccnt){
+              var cvs = document.createElement("span");
+              cvs.textContent = "👍 " + ccnt;
+              cmeta.appendChild(cvs);
+            }
+            var cstEl = document.createElement("span");
+            cstEl.className = "st-label"; cstEl.textContent = statusLabel(cst);
+            cmeta.appendChild(cstEl);
+            cmain.appendChild(cmeta);
+            card.appendChild(cmain);
+            var car = document.createElement("span");
+            car.className = "buy-arrow"; car.textContent = "›";
+            card.appendChild(car);
+            candBox.appendChild(card);
+          });
+          cform2.onsubmit = function(ev){
+            ev.preventDefault();
+            var inp = cform2.querySelector("input");
+            var nm2 = inp.value.trim();
+            if (!nm2) return;
+            var maxSo = all.reduce(function(m,i){ return Math.max(m, val(i.fields,"sortOrder")||0); }, 0);
+            inp.disabled = true;
+            createItem(CANDIDATES_ID, {
+              genre: S(""), title: S(nm2), url: S(""), imageUrl: S(""), price: S(""),
+              note: S(""), status: S("considering"), sortOrder: I(maxSo + 1), createdAt: T(nowIso()),
+              parentId: S(itemId)
+            }).then(function(){ load(); })
+              .catch(function(){ showError("追加に失敗しました。", load); })
+              .then(function(){ inp.disabled = false; });
+          };
+        }).catch(function(){});
+      }
 
       var comments = getComments(f);
       var chead = document.createElement("div");
@@ -1253,15 +1379,15 @@
       var drow = document.createElement("div");
       drow.className = "row-end";
       var del = document.createElement("button");
-      del.className = "btn ghost small"; del.textContent = "このアイテムを消す";
+      del.className = "btn ghost small"; del.textContent = isCand ? "この候補を消す" : "このアイテムを消す";
       del.onclick = function(){
         if (del.dataset.armed){
           deleteItem(CANDIDATES_ID, itemId)
-            .then(function(){ location.hash = "#/candidates"; })
+            .then(function(){ location.hash = isCand && parentId ? ("#/item/" + encodeURIComponent(parentId)) : "#/candidates"; })
             .catch(function(){ showError("削除に失敗しました。", load); });
         } else {
           del.dataset.armed = "1"; del.textContent = "ほんとに消す？";
-          setTimeout(function(){ delete del.dataset.armed; del.textContent = "このアイテムを消す"; }, 3000);
+          setTimeout(function(){ delete del.dataset.armed; del.textContent = isCand ? "この候補を消す" : "このアイテムを消す"; }, 3000);
         }
       };
       drow.appendChild(del);
@@ -1279,7 +1405,8 @@
     else if (parts[0] === "candidates") renderCandidates();
     else if (parts[0] === "trips") renderTrips();
     else if (parts[0] === "trip" && parts[1]) renderTripDetail(decodeURIComponent(parts[1]));
-    else if (parts[0] === "item" && parts[1]) renderItemDetail(decodeURIComponent(parts[1]));
+    else if (parts[0] === "item" && parts[1]) renderDetail(decodeURIComponent(parts[1]), "item");
+    else if (parts[0] === "cand" && parts[1]) renderDetail(decodeURIComponent(parts[1]), "cand");
     else renderHome();
     window.scrollTo(0, 0);
   }
