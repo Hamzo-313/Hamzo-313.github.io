@@ -224,6 +224,10 @@
   .me-btns .btn{flex:1; padding:12px; font-size:15px;}
   .me-cancel{margin-top:12px; background:none; border:none; color:var(--ink-soft); font-size:13px; cursor:pointer; font-family:inherit;}
   .hidden{display:none !important;}
+  .prio{border:1px solid var(--line); background:#fff; color:var(--ink-soft); border-radius:999px; font-size:11px; font-weight:700; padding:2px 9px; margin-top:5px; cursor:pointer;}
+  .prio.high{background:var(--rose); border-color:var(--rose); color:#fff;}
+  .prio.mid{background:var(--rose-soft); color:var(--rose-dark); border-color:var(--rose-soft);}
+  form.add select{border:1px solid var(--line); border-radius:10px; padding:0 6px; font-size:13px; background:#fff; color:var(--ink);}
 </style>
 </head>
 <body>
@@ -247,6 +251,7 @@
   var BASE = "https://firestore.googleapis.com/v1/projects/shii-wishlist/databases/(default)/documents";
   var WISHLIST_ID = "shii-827be08e9f367bde36f4da26";
   var CANDIDATES_ID = "shared-candidates";
+  var BUYLIST_ID = "shared-buylist";
   var TRIP_IDS = ["trip-kochi-takamatsu-2026"];
 
   var app = document.getElementById("app");
@@ -450,6 +455,11 @@
         '<p class="sub">買うもの候補をジャンルごとに貯めるリスト。表札・家具・プレゼントなど、検討中のものを集めよう</p>' +
         '<span class="go">ひらく →</span>' +
       '</a>' +
+      '<a class="card" href="#/buylist">' +
+        '<h2>🛒 二人の買いたいもの</h2>' +
+        '<p class="sub">ふたりで買いたいものを集めたリスト。買えたらチェック！</p>' +
+        '<span class="go">ひらく →</span>' +
+      '</a>' +
       '<div id="tripCards"><div class="loading">旅行を読み込み中…</div></div>';
     var box = document.getElementById("tripCards");
     var promises = TRIP_IDS.map(function(id){
@@ -593,6 +603,153 @@
           } else {
             clear.dataset.armed = "1"; clear.textContent = "ほんとに全部消す？";
             setTimeout(function(){ delete clear.dataset.armed; clear.textContent = "やったことを全部消す"; }, 3000);
+          }
+        };
+        row.appendChild(clear);
+        body.appendChild(row);
+      }
+    }
+    load(false);
+    startPoll(load);
+  }
+
+  function renderBuylist(){
+    setHeader("二人の買いたいもの", "#/");
+    app.innerHTML =
+      '<div class="err" id="errBox"></div>' +
+      '<div id="wishBody"><div class="loading">読み込み中…</div></div>';
+    lastSignature = "";
+    function prioRank(v){ return v === "high" ? 0 : (v === "low" ? 2 : 1); }
+    function prioLabel(v){ return v === "high" ? "優先度：高" : (v === "low" ? "優先度：低" : "優先度：中"); }
+    function prioNext(v){ return v === "high" ? "mid" : (v === "mid" ? "low" : "high"); }
+    function load(isPoll){
+      listItems(BUYLIST_ID).then(function(items){
+        var sig = JSON.stringify(items.map(function(i){
+          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order"), val(i.fields,"priority")];
+        }));
+        if (isPoll && sig === lastSignature) return;
+        lastSignature = sig;
+        draw(items);
+      }).catch(function(e){
+        if (!isPoll) document.getElementById("wishBody").innerHTML = "";
+        showError("読み込みに失敗しました。通信環境を確認してください。", function(){ load(false); });
+      });
+    }
+    function draw(items){
+      items.sort(function(a,b){ return (val(a.fields,"order")||0) - (val(b.fields,"order")||0); });
+      var active = items.filter(function(i){ return !val(i.fields,"done"); });
+      var done = items.filter(function(i){ return val(i.fields,"done"); });
+      done.sort(function(a,b){
+        return String(val(b.fields,"completedAt")||"").localeCompare(String(val(a.fields,"completedAt")||""));
+      });
+      active.sort(function(a,b){
+        var d = prioRank(val(a.fields,"priority")) - prioRank(val(b.fields,"priority"));
+        if (d) return d;
+        return (val(a.fields,"order")||0) - (val(b.fields,"order")||0);
+      });
+      var body = document.getElementById("wishBody");
+      body.innerHTML = "";
+      var form = document.createElement("form");
+      form.className = "add";
+      form.innerHTML = '<input type="text" placeholder="買いたいものを追加…" autocomplete="off"><select><option value="high">優先度：高</option><option value="mid" selected>優先度：中</option><option value="low">優先度：低</option></select><button type="submit">追加</button>';
+      form.onsubmit = function(ev){
+        ev.preventDefault();
+        var input = form.querySelector("input");
+        var name = input.value.trim();
+        if (!name) return;
+        var maxOrder = items.reduce(function(m,i){ return Math.max(m, val(i.fields,"order")||0); }, 0);
+        input.disabled = true;
+        createItem(BUYLIST_ID, {
+          name: S(name), done: B(false), order: I(maxOrder + 1), createdAt: T(nowIso()),
+          priority: S(form.querySelector("select").value)
+        }).then(function(){ lastSignature = ""; load(false); })
+          .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); })
+          .then(function(){ input.disabled = false; input.value = ""; input.focus(); });
+      };
+      body.appendChild(form);
+
+      function itemLi(item, isDone){
+        var li = document.createElement("li");
+        if (isDone) li.className = "done-item";
+        var chk = document.createElement("button");
+        chk.type = "button";
+        chk.className = "check" + (isDone ? " done" : "");
+        chk.textContent = isDone ? "✓" : "";
+        chk.onclick = function(){
+          var fields, masks;
+          if (isDone){
+            fields = { done: B(false), completedAt: { nullValue: null } };
+            masks = ["done", "completedAt"];
+          } else {
+            fields = { done: B(true), completedAt: T(nowIso()) };
+            masks = ["done", "completedAt"];
+          }
+          patchItem(BUYLIST_ID, item.id, fields, masks)
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
+        };
+        var mid = document.createElement("div");
+        mid.className = "body";
+        var nm = document.createElement("div");
+        nm.className = "name"; nm.textContent = val(item.fields, "name") || "";
+        mid.appendChild(nm);
+        var pb = document.createElement("button");
+        pb.type = "button";
+        var pv = val(item.fields, "priority") || "mid";
+        pb.className = "prio " + pv;
+        pb.textContent = prioLabel(pv);
+        pb.onclick = function(){
+          var nv = prioNext(val(item.fields, "priority") || "mid");
+          patchItem(BUYLIST_ID, item.id, { priority: S(nv) }, ["priority"])
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
+        };
+        mid.appendChild(pb);
+        if (isDone){
+          var w = document.createElement("div");
+          w.className = "when"; w.textContent = fmtWhen(val(item.fields, "completedAt"));
+          if (w.textContent) mid.appendChild(w);
+        }
+        li.appendChild(chk); li.appendChild(mid);
+        li.appendChild(delButton(item.id, function(){
+          deleteItem(BUYLIST_ID, item.id)
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
+        }));
+        return li;
+      }
+
+      var h1 = document.createElement("div");
+      h1.className = "sec-title";
+      h1.innerHTML = '買いたいもの <span class="badge">' + active.length + '件</span>';
+      body.appendChild(h1);
+      if (!active.length){
+        var e1 = document.createElement("div"); e1.className = "empty"; e1.textContent = "まだありません。追加してみよう！";
+        body.appendChild(e1);
+      } else {
+        var ul = document.createElement("ul"); ul.className = "list";
+        active.forEach(function(i){ ul.appendChild(itemLi(i, false)); });
+        body.appendChild(ul);
+      }
+      if (done.length){
+        var h2 = document.createElement("div");
+        h2.className = "sec-title";
+        h2.innerHTML = '買ったもの <span class="badge">' + done.length + '件</span>';
+        body.appendChild(h2);
+        var ul2 = document.createElement("ul"); ul2.className = "list";
+        done.forEach(function(i){ ul2.appendChild(itemLi(i, true)); });
+        body.appendChild(ul2);
+        var row = document.createElement("div"); row.className = "row-end";
+        var clear = document.createElement("button");
+        clear.className = "btn ghost small"; clear.textContent = "買ったものを全部消す";
+        clear.onclick = function(){
+          if (clear.dataset.armed){
+            Promise.all(done.map(function(i){ return deleteItem(BUYLIST_ID, i.id); }))
+              .then(function(){ lastSignature = ""; load(false); })
+              .catch(function(){ showError("一括削除に失敗しました。", function(){ load(false); }); });
+          } else {
+            clear.dataset.armed = "1"; clear.textContent = "ほんとに全部消す？";
+            setTimeout(function(){ delete clear.dataset.armed; clear.textContent = "買ったものを全部消す"; }, 3000);
           }
         };
         row.appendChild(clear);
@@ -1326,6 +1483,7 @@
     var hash = location.hash || "#/";
     var parts = hash.replace(/^#\//, "").split("/");
     if (parts[0] === "wishlist") renderWishlist();
+    else if (parts[0] === "buylist") renderBuylist();
     else if (parts[0] === "candidates") renderCandidates();
     else if (parts[0] === "trips") renderTrips();
     else if (parts[0] === "trip" && parts[1]) renderTripDetail(decodeURIComponent(parts[1]));
