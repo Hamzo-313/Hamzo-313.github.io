@@ -232,6 +232,17 @@
   .budget-btn{border:none; background:none; color:var(--ink-soft); font-size:12px; padding:2px 4px; margin-top:5px; margin-left:4px; cursor:pointer; text-decoration:underline dotted;}
   form.add{flex-wrap:wrap;}
   form.add input.budget{flex:1 1 100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:15px; background:#fff; color:var(--ink);}
+  .buy-card{display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:12px 14px; margin-bottom:10px; text-decoration:none; color:var(--ink);}
+  .buy-thumb{width:60px; height:60px; object-fit:cover; border-radius:10px; flex:none; background:var(--cream2);}
+  .buy-main{flex:1; min-width:0;}
+  .buy-main .name{font-size:15px; font-weight:700;}
+  .buy-meta{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:5px; font-size:12px; color:var(--ink-soft);}
+  .buy-arrow{color:var(--rose); font-size:22px; font-weight:700; flex:none;}
+  .buy-card.done{opacity:.6;}
+  .buy-card.done .name{text-decoration:line-through;}
+  .st-label{font-weight:700; color:var(--rose-dark);}
+  .detail-img{width:100%; max-height:280px; object-fit:cover; border-radius:12px; margin:10px 0;}
+  .saved-note{color:var(--ok); font-size:13px; font-weight:700; margin-top:8px;}
 </style>
 </head>
 <body>
@@ -455,7 +466,7 @@
       '</a>' +
       '<a class="card" href="#/candidates">' +
         '<h2>🛒 買いたいものリスト</h2>' +
-        '<p class="sub">ふたりで買いたいものを集めたリスト。ジャンルごとに、優先度・予算感つきで検討できるよ</p>' +
+        '<p class="sub">ふたりで買いたいものを集めたリスト。カードをタップすると詳細が開くよ</p>' +
         '<span class="go">ひらく →</span>' +
       '</a>' +
       '<div id="tripCards"><div class="loading">旅行を読み込み中…</div></div>';
@@ -843,35 +854,22 @@
     for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].key === key) return PEOPLE[i].label;
     return key || "";
   }
+  function prioRank(v){ return v === "high" ? 0 : (v === "low" ? 2 : 1); }
+  function prioLabel(v){ return v === "high" ? "優先度：高" : (v === "low" ? "優先度：低" : "優先度：中"); }
+  function prioNext(v){ return v === "high" ? "mid" : (v === "mid" ? "low" : "high"); }
+
+  /* ---------- View: Buy list (flat cards) ---------- */
   function renderCandidates(){
     setHeader("買いたいものリスト", "#/");
     app.innerHTML =
       '<div class="err" id="errBox"></div>' +
       '<div id="candBody"><div class="loading">読み込み中…</div></div>';
     lastSignature = "";
-    var me = "";
-    try { me = localStorage.getItem("futari-me") || ""; } catch (e) {}
-    if (me !== "natsuki" && me !== "shiori") me = "";
-    var sortKey = "recommended";
-    try { sortKey = localStorage.getItem("futari-cand-sort") || "recommended"; } catch (e) {}
-    var openComments = {};
-    var openGenres = {};
-    try { openGenres = JSON.parse(localStorage.getItem("futari-cand-open") || "{}") || {}; } catch (e) { openGenres = {}; }
-    var commentDrafts = {};
-    var SORTS = [
-      { key: "recommended", label: "おすすめ順" },
-      { key: "popular", label: "人気順" },
-      { key: "price", label: "価格が安い順" },
-      { key: "newest", label: "新しい順" },
-      { key: "priority", label: "優先度順" }
-    ];
-    function redraw(){ lastSignature = ""; load(false); }
     function load(isPoll){
       listItems(CANDIDATES_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
           var f = i.fields;
-          return [i.id, val(f,"genre"), val(f,"title"), val(f,"url"), val(f,"imageUrl"), val(f,"price"), val(f,"note"), val(f,"status"), val(f,"sortOrder"), val(f,"createdAt"), val(f,"priority"), val(f,"budget"),
-            f.votes ? JSON.stringify(f.votes) : "", f.comments ? JSON.stringify(f.comments) : ""];
+          return [i.id, val(f,"title"), val(f,"imageUrl"), val(f,"price"), val(f,"budget"), val(f,"priority"), val(f,"status"), val(f,"sortOrder")];
         }));
         if (isPoll && sig === lastSignature) return;
         lastSignature = sig;
@@ -881,6 +879,100 @@
         showError("読み込みに失敗しました。通信環境を確認してください。", function(){ load(false); });
       });
     }
+    function draw(items){
+      items.sort(function(a, b){
+        var da = (val(a.fields,"status") === "done") ? 1 : 0;
+        var db = (val(b.fields,"status") === "done") ? 1 : 0;
+        if (da !== db) return da - db;
+        var d = prioRank(val(a.fields,"priority")) - prioRank(val(b.fields,"priority"));
+        if (d) return d;
+        return (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0);
+      });
+      var body = document.getElementById("candBody");
+      body.innerHTML = "";
+      var form = document.createElement("form");
+      form.className = "add";
+      form.innerHTML = '<input type="text" placeholder="買いたいものを追加…" autocomplete="off"><input type="text" class="budget" placeholder="予算感（例：〜5,000円）" autocomplete="off"><select><option value="high">優先度：高</option><option value="mid" selected>優先度：中</option><option value="low">優先度：低</option></select><button type="submit">追加</button>';
+      form.onsubmit = function(ev){
+        ev.preventDefault();
+        var input = form.querySelector("input");
+        var name = input.value.trim();
+        if (!name) return;
+        var maxSo = items.reduce(function(m,i){ return Math.max(m, val(i.fields,"sortOrder")||0); }, 0);
+        input.disabled = true;
+        createItem(CANDIDATES_ID, {
+          genre: S(""), title: S(name), url: S(""), imageUrl: S(""), price: S(""),
+          note: S(""), status: S("considering"), sortOrder: I(maxSo + 1), createdAt: T(nowIso()),
+          priority: S(form.querySelector("select").value),
+          budget: S(form.querySelector(".budget").value.trim())
+        }).then(function(){ lastSignature = ""; load(false); })
+          .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); })
+          .then(function(){ input.disabled = false; input.value = ""; form.querySelector(".budget").value = ""; input.focus(); });
+      };
+      body.appendChild(form);
+      if (!items.length){
+        var e = document.createElement("div");
+        e.className = "empty";
+        e.textContent = "まだありません。追加してみよう！";
+        body.appendChild(e);
+        return;
+      }
+      items.forEach(function(item){
+        var f = item.fields;
+        var status = val(f, "status") || "considering";
+        var card = document.createElement("a");
+        card.className = "buy-card" + (status === "done" ? " done" : "");
+        card.href = "#/item/" + encodeURIComponent(item.id);
+        var img = val(f, "imageUrl");
+        if (img){
+          var th = document.createElement("img");
+          th.className = "buy-thumb"; th.src = img; th.alt = ""; th.loading = "lazy";
+          th.onerror = function(){ if (th.parentNode) th.parentNode.removeChild(th); };
+          card.appendChild(th);
+        }
+        var main = document.createElement("div");
+        main.className = "buy-main";
+        var nm = document.createElement("div");
+        nm.className = "name"; nm.textContent = val(f, "title") || "";
+        main.appendChild(nm);
+        var meta = document.createElement("div");
+        meta.className = "buy-meta";
+        var pv = val(f, "priority") || "mid";
+        var pb = document.createElement("span");
+        pb.className = "prio " + pv; pb.style.marginTop = "0"; pb.textContent = prioLabel(pv);
+        meta.appendChild(pb);
+        var price = val(f, "price"), budget = val(f, "budget");
+        var money = price || (budget ? "予算：" + budget : "");
+        if (money){
+          var ms = document.createElement("span");
+          ms.textContent = money;
+          meta.appendChild(ms);
+        }
+        var st = document.createElement("span");
+        st.className = "st-label"; st.textContent = statusLabel(status);
+        meta.appendChild(st);
+        main.appendChild(meta);
+        card.appendChild(main);
+        var ar = document.createElement("span");
+        ar.className = "buy-arrow"; ar.textContent = "›";
+        card.appendChild(ar);
+        body.appendChild(card);
+      });
+    }
+    load(false);
+    startPoll(load);
+  }
+
+  /* ---------- View: Item detail ---------- */
+  function renderItemDetail(itemId){
+    setHeader("詳細", "#/candidates");
+    stopPoll();
+    app.innerHTML =
+      '<div class="err" id="errBox"></div>' +
+      '<div id="itemBody"><div class="loading">読み込み中…</div></div>';
+    var me = "";
+    try { me = localStorage.getItem("futari-me") || ""; } catch (e) {}
+    if (me !== "natsuki" && me !== "shiori") me = "";
     function ensureMe(cb){
       if (me){ cb(); return; }
       var overlay = document.createElement("div");
@@ -899,7 +991,7 @@
           me = p.key;
           try { localStorage.setItem("futari-me", me); } catch (e) {}
           if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-          redraw();
+          load();
           cb();
         };
         btns.appendChild(b);
@@ -922,99 +1014,26 @@
       overlay.onclick = function(){ if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
       document.body.appendChild(overlay);
     }
-    function voteCount(item){
-      var v = getVotes(item.fields);
-      return (v.natsuki ? 1 : 0) + (v.shiori ? 1 : 0);
-    }
-    function prioRank(v){ return v === "high" ? 0 : (v === "low" ? 2 : 1); }
-    function prioLabel(v){ return v === "high" ? "優先度：高" : (v === "low" ? "優先度：低" : "優先度：中"); }
-    function prioNext(v){ return v === "high" ? "mid" : (v === "mid" ? "low" : "high"); }
-    function sortGroup(group){
-      var arr = group.slice();
-      function so(i){ return val(i.fields, "sortOrder") || 0; }
-      if (sortKey === "popular"){
-        arr.sort(function(a, b){ var d = voteCount(b) - voteCount(a); return d !== 0 ? d : so(a) - so(b); });
-      } else if (sortKey === "price"){
-        arr.sort(function(a, b){
-          var pa = priceNum(val(a.fields, "price")), pb = priceNum(val(b.fields, "price"));
-          if (pa === null && pb === null) return so(a) - so(b);
-          if (pa === null) return 1;
-          if (pb === null) return -1;
-          return pa !== pb ? pa - pb : so(a) - so(b);
-        });
-      } else if (sortKey === "newest"){
-        arr.sort(function(a, b){
-          var d = String(val(b.fields, "createdAt") || "").localeCompare(String(val(a.fields, "createdAt") || ""));
-          return d !== 0 ? d : so(a) - so(b);
-        });
-      } else if (sortKey === "priority"){
-        arr.sort(function(a, b){
-          var d = prioRank(val(a.fields, "priority")) - prioRank(val(b.fields, "priority"));
-          return d !== 0 ? d : so(a) - so(b);
-        });
-      } else {
-        arr.sort(function(a, b){ return so(a) - so(b); });
-      }
-      return arr;
-    }
-    function moveItem(orderedGroup, idx, dir){
-      var j = idx + dir;
-      if (j < 0 || j >= orderedGroup.length) return;
-      var orders = orderedGroup.map(function(i){ return val(i.fields, "sortOrder") || 0; })
-        .sort(function(a, b){ return a - b; });
-      var reordered = orderedGroup.slice();
-      var tmp = reordered[idx]; reordered[idx] = reordered[j]; reordered[j] = tmp;
-      var jobs = [];
-      reordered.forEach(function(item, k){
-        if ((val(item.fields, "sortOrder") || 0) !== orders[k]){
-          jobs.push(patchItem(CANDIDATES_ID, item.id, { sortOrder: I(orders[k]) }, ["sortOrder"]));
-        }
-      });
-      if (!jobs.length) return;
-      Promise.all(jobs).then(redraw).catch(function(){ showError("並べ替えに失敗しました。", redraw); });
-    }
-    function toggleVote(item){
-      ensureMe(function(){
-        getDocItem(CANDIDATES_ID, item.id).then(function(f){
-          var votes = getVotes(f);
-          if (votes[me]) delete votes[me]; else votes[me] = true;
-          return patchItem(CANDIDATES_ID, item.id, { votes: votesField(votes) }, ["votes"]);
-        }).then(redraw).catch(function(){ showError("投票に失敗しました。", redraw); });
+    function load(){
+      getDocItem(CANDIDATES_ID, itemId).then(function(f){
+        if (!f || !f.title && !f.genre && !f.status){ draw(null); return; }
+        draw(f);
+      }).catch(function(){
+        showError("読み込みに失敗しました。通信環境を確認してください。", load);
       });
     }
-    function postComment(item, text){
-      ensureMe(function(){
-        getDocItem(CANDIDATES_ID, item.id).then(function(f){
-          var comments = getComments(f);
-          comments.push({ by: me, text: text, at: nowIso() });
-          return patchItem(CANDIDATES_ID, item.id, { comments: commentsField(comments) }, ["comments"]);
-        }).then(function(){ delete commentDrafts[item.id]; redraw(); })
-          .catch(function(){ showError("コメントの投稿に失敗しました。", redraw); });
-      });
-    }
-    function deleteComment(item, target){
-      getDocItem(CANDIDATES_ID, item.id).then(function(f){
-        var comments = getComments(f);
-        var idx = -1;
-        for (var i = 0; i < comments.length; i++){
-          if (comments[i].by === target.by && comments[i].text === target.text && comments[i].at === target.at){ idx = i; break; }
-        }
-        if (idx < 0) return null;
-        comments.splice(idx, 1);
-        return patchItem(CANDIDATES_ID, item.id, { comments: commentsField(comments) }, ["comments"]);
-      }).then(redraw).catch(function(){ showError("コメントの削除に失敗しました。", redraw); });
-    }
-    function draw(items){
-      items.sort(function(a,b){ return (val(a.fields,"sortOrder")||0) - (val(b.fields,"sortOrder")||0); });
-      var genres = [];
-      items.forEach(function(i){
-        var g = val(i.fields, "genre") || "その他";
-        if (genres.indexOf(g) < 0) genres.push(g);
-      });
-      var body = document.getElementById("candBody");
+    function draw(f){
+      var body = document.getElementById("itemBody");
       body.innerHTML = "";
+      if (!f){
+        var nf = document.createElement("div");
+        nf.className = "empty"; nf.textContent = "アイテムが見つかりませんでした。";
+        body.appendChild(nf);
+        return;
+      }
+      var item = { id: itemId, fields: f };
+      var status = val(f, "status") || "considering";
 
-      /* --- who am I --- */
       var meBar = document.createElement("div");
       meBar.className = "me-bar";
       var meLabel = document.createElement("span");
@@ -1028,70 +1047,59 @@
         chip.onclick = function(){
           me = p.key;
           try { localStorage.setItem("futari-me", me); } catch (e) {}
-          redraw();
+          load();
         };
         meBar.appendChild(chip);
       });
       body.appendChild(meBar);
 
-      /* --- sort bar --- */
-      var sortBar = document.createElement("div");
-      sortBar.className = "sort-bar";
-      var sLabel = document.createElement("span");
-      sLabel.textContent = "並び替え：";
-      sortBar.appendChild(sLabel);
-      SORTS.forEach(function(s){
-        var chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "st-chip" + (sortKey === s.key ? " on-decided" : "");
-        chip.textContent = s.label;
-        chip.onclick = function(){
-          sortKey = s.key;
-          try { localStorage.setItem("futari-cand-sort", sortKey); } catch (e) {}
-          redraw();
-        };
-        sortBar.appendChild(chip);
-      });
-      body.appendChild(sortBar);
+      var imgUrl = val(f, "imageUrl");
+      if (imgUrl){
+        var big = document.createElement("img");
+        big.className = "detail-img"; big.src = imgUrl; big.alt = "";
+        big.onerror = function(){ if (big.parentNode) big.parentNode.removeChild(big); };
+        big.onclick = function(){ openImageOverlay(imgUrl); };
+        body.appendChild(big);
+      }
+      var link = val(f, "url");
+      if (link){
+        var la = document.createElement("a");
+        la.className = "cand-link"; la.href = link; la.target = "_blank"; la.rel = "noopener";
+        la.textContent = "🔗 商品ページを見る";
+        body.appendChild(la);
+      }
 
-      /* --- add form --- */
-      var addBox = document.createElement("div");
-      addBox.className = "addbox";
-      var genreOptions = "";
-      genres.forEach(function(g){ genreOptions += '<option value="' + esc(g) + '">' + esc(g) + '</option>'; });
-      genreOptions += '<option value="__new__">＋ 新しいジャンル</option>';
-      addBox.innerHTML =
-        '<h3>＋ 候補を追加</h3>' +
+      var box = document.createElement("div");
+      box.className = "addbox";
+      box.innerHTML =
+        '<h3>詳細を編集</h3>' +
         '<div class="grid">' +
-          '<select id="cd-genre">' + genreOptions + '</select>' +
-          '<input type="text" id="cd-price" placeholder="価格（例 ¥12,800）">' +
-          '<select id="cd-prio"><option value="high">優先度：高</option><option value="mid" selected>優先度：中</option><option value="low">優先度：低</option></select>' +
-          '<input type="text" id="cd-budget" placeholder="予算感（例 〜30,000円）">' +
-          '<input type="text" id="cd-newgenre" class="full hidden" placeholder="新しいジャンル名（例 表札）">' +
-          '<input type="text" id="cd-title" class="full" placeholder="名前（例 アクリル表札）">' +
-          '<input type="text" id="cd-url" class="full" placeholder="リンク（商品ページのURL）">' +
-          '<input type="text" id="cd-image" class="full" placeholder="画像URL（任意）">' +
+          '<input type="text" id="it-title" class="full" placeholder="名前">' +
+          '<input type="text" id="it-url" class="full" placeholder="リンク（商品ページのURL）">' +
+          '<input type="text" id="it-image" class="full" placeholder="画像URL（任意）">' +
           '<div class="imgfetch-row">' +
-            '<button type="button" class="btn ghost small" id="cd-fetchimg">リンクから画像を取得</button>' +
-            '<span class="stat" id="cd-imgstat"></span>' +
-            '<img id="cd-imgprev" class="hidden" alt="">' +
+            '<button type="button" class="btn ghost small" id="it-fetchimg">リンクから画像を取得</button>' +
+            '<span class="stat" id="it-imgstat"></span>' +
+            '<img id="it-imgprev" class="hidden" alt="">' +
           '</div>' +
-          '<textarea id="cd-note" placeholder="メモ"></textarea>' +
+          '<input type="text" id="it-price" placeholder="価格（例 ¥12,800）">' +
+          '<input type="text" id="it-budget" placeholder="予算感（例 〜30,000円）">' +
+          '<select id="it-prio"><option value="high">優先度：高</option><option value="mid">優先度：中</option><option value="low">優先度：低</option></select>' +
+          '<textarea id="it-note" placeholder="メモ"></textarea>' +
         '</div>' +
-        '<button type="button" class="btn submit" id="cd-submit">候補に追加する</button>';
-      body.appendChild(addBox);
-      var genreSel = addBox.querySelector("#cd-genre");
-      var newGenreInput = addBox.querySelector("#cd-newgenre");
-      genreSel.onchange = function(){
-        if (genreSel.value === "__new__"){ newGenreInput.classList.remove("hidden"); newGenreInput.focus(); }
-        else newGenreInput.classList.add("hidden");
-      };
-      /* --- link image auto-fetch (microlink) --- */
-      var urlInput = addBox.querySelector("#cd-url");
-      var imgInput = addBox.querySelector("#cd-image");
-      var imgStat = addBox.querySelector("#cd-imgstat");
-      var imgPrev = addBox.querySelector("#cd-imgprev");
-      var imgFetching = false;
+        '<button type="button" class="btn submit" id="it-save">保存する</button>' +
+        '<div class="saved-note" id="it-saved"></div>';
+      body.appendChild(box);
+      box.querySelector("#it-title").value = val(f, "title") || "";
+      box.querySelector("#it-url").value = link;
+      box.querySelector("#it-image").value = imgUrl;
+      box.querySelector("#it-price").value = val(f, "price") || "";
+      box.querySelector("#it-budget").value = val(f, "budget") || "";
+      box.querySelector("#it-prio").value = val(f, "priority") || "mid";
+      box.querySelector("#it-note").value = val(f, "note") || "";
+      var imgInput = box.querySelector("#it-image");
+      var imgPrev = box.querySelector("#it-imgprev");
+      var imgStat = box.querySelector("#it-imgstat");
       function showImgPrev(){
         var v = imgInput.value.trim();
         if (v){ imgPrev.src = v; imgPrev.classList.remove("hidden"); }
@@ -1099,288 +1107,167 @@
       }
       imgPrev.onerror = function(){ imgPrev.classList.add("hidden"); };
       imgInput.addEventListener("input", showImgPrev);
-      function fetchLinkImage(){
-        var u = urlInput.value.trim();
+      showImgPrev();
+      var imgFetching = false;
+      box.querySelector("#it-fetchimg").onclick = function(){
+        var u = box.querySelector("#it-url").value.trim();
         if (!u || imgFetching) return;
         imgFetching = true;
         imgStat.textContent = "取得中…";
-        var ctrl = null, timer = null;
-        try {
-          ctrl = new AbortController();
-          timer = setTimeout(function(){ ctrl.abort(); }, 20000);
-        } catch (e) {}
-        fetch("https://api.microlink.io?url=" + encodeURIComponent(u), ctrl ? { signal: ctrl.signal } : undefined)
+        fetch("https://api.microlink.io?url=" + encodeURIComponent(u))
           .then(function(r){ return r.json(); })
           .then(function(d){
-            if (timer) clearTimeout(timer);
             imgFetching = false;
             var iu = d && d.data && d.data.image && d.data.image.url;
-            if (iu){
-              imgInput.value = iu;
-              imgStat.textContent = "画像を取得しました ✓";
-              showImgPrev();
-            } else {
-              imgStat.textContent = "";
-            }
+            if (iu){ imgInput.value = iu; imgStat.textContent = "画像を取得しました ✓"; showImgPrev(); }
+            else imgStat.textContent = "";
           })
-          .catch(function(){
-            if (timer) clearTimeout(timer);
-            imgFetching = false;
-            imgStat.textContent = "";
-          });
-      }
-      addBox.querySelector("#cd-fetchimg").onclick = fetchLinkImage;
-      urlInput.addEventListener("blur", function(){ if (!imgInput.value.trim()) fetchLinkImage(); });
-      if (!genres.length){ genreSel.value = "__new__"; newGenreInput.classList.remove("hidden"); }
-      addBox.querySelector("#cd-submit").onclick = function(){
-        var genre = genreSel.value === "__new__" ? newGenreInput.value.trim() : genreSel.value;
-        var title = addBox.querySelector("#cd-title").value.trim();
-        if (!genre){ alert("ジャンルを入れてね"); return; }
-        if (!title){ alert("名前を入れてね"); return; }
-        var maxSo = items.reduce(function(m,i){ return Math.max(m, val(i.fields,"sortOrder")||0); }, 0);
+          .catch(function(){ imgFetching = false; imgStat.textContent = ""; });
+      };
+      box.querySelector("#it-save").onclick = function(){
         var fields = {
-          genre: S(genre), title: S(title),
-          url: S(addBox.querySelector("#cd-url").value.trim()),
-          imageUrl: S(addBox.querySelector("#cd-image").value.trim()),
-          price: S(addBox.querySelector("#cd-price").value.trim()),
-          note: S(addBox.querySelector("#cd-note").value.trim()),
-          status: S("considering"), sortOrder: I(maxSo + 1), createdAt: T(nowIso()),
-          priority: S(addBox.querySelector("#cd-prio").value),
-          budget: S(addBox.querySelector("#cd-budget").value.trim())
+          title: S(box.querySelector("#it-title").value.trim()),
+          url: S(box.querySelector("#it-url").value.trim()),
+          imageUrl: S(imgInput.value.trim()),
+          price: S(box.querySelector("#it-price").value.trim()),
+          budget: S(box.querySelector("#it-budget").value.trim()),
+          priority: S(box.querySelector("#it-prio").value),
+          note: S(box.querySelector("#it-note").value.trim())
         };
-        createItem(CANDIDATES_ID, fields)
-          .then(function(){ lastSignature = ""; load(false); })
-          .catch(function(){ showError("追加に失敗しました。", function(){ load(false); }); });
+        if (!fields.title.stringValue){ alert("名前を入れてね"); return; }
+        patchItem(CANDIDATES_ID, itemId, fields, ["title","url","imageUrl","price","budget","priority","note"])
+          .then(function(){
+            var sv = box.querySelector("#it-saved");
+            if (sv) sv.textContent = "保存しました ✓";
+          })
+          .catch(function(){ showError("保存に失敗しました。", load); });
       };
 
-      /* --- grouped items --- */
-      if (!items.length){
-        var e = document.createElement("div");
-        e.className = "empty";
-        e.textContent = "候補はまだありません。上のフォームから追加してみよう！";
-        body.appendChild(e);
-        return;
-      }
-      genres.forEach(function(g){
-        var rawGroup = items.filter(function(i){ return (val(i.fields,"genre") || "その他") === g; });
-        var group = sortGroup(rawGroup);
-        var recommended = rawGroup.slice().sort(function(a, b){
-          return (val(a.fields, "sortOrder") || 0) - (val(b.fields, "sortOrder") || 0);
-        });
-        var head = document.createElement("div");
-        head.className = "genre-head";
-        function paintHead(){
-          head.innerHTML = (openGenres[g] ? "▾ " : "▸ ") + esc(g) + ' <span class="badge">' + group.length + '件</span>';
-        }
-        paintHead();
-        body.appendChild(head);
-        var ul = document.createElement("ul");
-        ul.className = "list";
-        if (!openGenres[g]) ul.style.display = "none";
-        head.onclick = function(){
-          openGenres[g] = !openGenres[g];
-          try { localStorage.setItem("futari-cand-open", JSON.stringify(openGenres)); } catch (e) {}
-          ul.style.display = openGenres[g] ? "" : "none";
-          paintHead();
+      var srow = document.createElement("div");
+      srow.className = "status-row";
+      STATUS_LIST.forEach(function(st){
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "st-chip" + (status === st.key ? " on-" + st.key : "");
+        chip.textContent = (status === st.key ? "● " : "") + st.label;
+        chip.onclick = function(){
+          if (status === st.key) return;
+          patchItem(CANDIDATES_ID, itemId, { status: S(st.key) }, ["status"])
+            .then(load)
+            .catch(function(){ showError("更新に失敗しました。", load); });
         };
-        group.forEach(function(item){
-          var f = item.fields;
-          var status = val(f, "status") || "considering";
-          var li = document.createElement("li");
-          if (status === "done") li.className = "done-item";
-          var mid = document.createElement("div");
-          mid.className = "body";
-          var nm = document.createElement("div");
-          nm.className = "name"; nm.textContent = val(f, "title") || "";
-          mid.appendChild(nm);
-          var price = val(f, "price");
-          if (price){
-            var pr = document.createElement("div");
-            pr.className = "cand-price"; pr.textContent = price;
-            mid.appendChild(pr);
-          }
-          var note = val(f, "note");
-          if (note){
-            var nt = document.createElement("div");
-            nt.className = "cand-note"; nt.textContent = note;
-            mid.appendChild(nt);
-          }
-          var link = val(f, "url");
-          if (link){
-            var a = document.createElement("a");
-            a.className = "cand-link"; a.href = link; a.target = "_blank"; a.rel = "noopener";
-            a.textContent = "🔗 ページを見る";
-            mid.appendChild(a);
-          }
-          var prow = document.createElement("div");
-          prow.className = "status-row";
-          var pb2 = document.createElement("button");
-          pb2.type = "button";
-          var pv2 = val(f, "priority") || "mid";
-          pb2.className = "prio " + pv2;
-          pb2.style.marginTop = "0";
-          pb2.textContent = prioLabel(pv2);
-          pb2.onclick = function(){
-            var nv = prioNext(val(f, "priority") || "mid");
-            patchItem(CANDIDATES_ID, item.id, { priority: S(nv) }, ["priority"])
-              .then(function(){ lastSignature = ""; load(false); })
-              .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
-          };
-          prow.appendChild(pb2);
-          var bb2 = document.createElement("button");
-          bb2.type = "button";
-          bb2.className = "budget-btn";
-          bb2.style.marginTop = "0";
-          var bv2 = val(f, "budget") || "";
-          bb2.textContent = bv2 ? ("予算：" + bv2) : "予算を設定";
-          bb2.onclick = function(){
-            var nv2 = prompt("予算感を入力（例：〜30,000円）", val(f, "budget") || "");
-            if (nv2 === null) return;
-            patchItem(CANDIDATES_ID, item.id, { budget: S(nv2.trim()) }, ["budget"])
-              .then(function(){ lastSignature = ""; load(false); })
-              .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
-          };
-          prow.appendChild(bb2);
-          mid.appendChild(prow);
-          var row = document.createElement("div");
-          row.className = "status-row";
-          STATUS_LIST.forEach(function(st){
-            var chip = document.createElement("button");
-            chip.type = "button";
-            chip.className = "st-chip" + (status === st.key ? " on-" + st.key : "");
-            chip.textContent = (status === st.key ? "● " : "") + st.label;
-            chip.onclick = function(){
-              if (status === st.key) return;
-              patchItem(CANDIDATES_ID, item.id, { status: S(st.key) }, ["status"])
-                .then(function(){ lastSignature = ""; load(false); })
-                .catch(function(){ showError("更新に失敗しました。", function(){ load(false); }); });
-            };
-            row.appendChild(chip);
-          });
-          mid.appendChild(row);
-
-          /* --- votes --- */
-          var votes = getVotes(f);
-          var vrow = document.createElement("div");
-          vrow.className = "vote-row";
-          var vbtn = document.createElement("button");
-          vbtn.type = "button";
-          var cnt = voteCount(item);
-          vbtn.className = "vote-btn" + (me && votes[me] ? " mine" : "");
-          vbtn.textContent = "👍 いいね" + (cnt ? " " + cnt : "");
-          vbtn.onclick = function(){ toggleVote(item); };
-          vrow.appendChild(vbtn);
-          PEOPLE.forEach(function(p){
-            if (votes[p.key]){
-              var bd = document.createElement("span");
-              bd.className = "vote-badge" + (me === p.key ? " mine" : "");
-              bd.textContent = p.label;
-              vrow.appendChild(bd);
-            }
-          });
-          mid.appendChild(vrow);
-
-          /* --- comments --- */
-          var comments = getComments(f);
-          var isOpen = !!openComments[item.id];
-          var ctog = document.createElement("button");
-          ctog.type = "button";
-          ctog.className = "cmt-toggle";
-          ctog.textContent = "💬 コメント（" + comments.length + "件）" + (isOpen ? " ▲" : " ▼");
-          var cbox = document.createElement("div");
-          cbox.className = "cmt-box" + (isOpen ? "" : " hidden");
-          ctog.onclick = function(){
-            openComments[item.id] = !openComments[item.id];
-            cbox.classList.toggle("hidden", !openComments[item.id]);
-            ctog.textContent = "💬 コメント（" + comments.length + "件）" + (openComments[item.id] ? " ▲" : " ▼");
-          };
-          mid.appendChild(ctog);
-          comments.forEach(function(c, ci){
-            var cdiv = document.createElement("div");
-            cdiv.className = "cmt";
-            var chead = document.createElement("div");
-            chead.className = "cmt-head";
-            var cn = document.createElement("span");
-            cn.className = "cmt-name"; cn.textContent = personLabel(c.by);
-            chead.appendChild(cn);
-            var cd = document.createElement("span");
-            cd.textContent = fmtShort(c.at);
-            chead.appendChild(cd);
-            if (me && c.by === me){
-              chead.appendChild(delButton(item.id + ":c:" + ci, function(){ deleteComment(item, c); }));
-            }
-            cdiv.appendChild(chead);
-            var ctext = document.createElement("div");
-            ctext.className = "cmt-text"; ctext.textContent = c.text;
-            cdiv.appendChild(ctext);
-            cbox.appendChild(cdiv);
-          });
-          var cform = document.createElement("div");
-          cform.className = "cmt-form";
-          var cinput = document.createElement("input");
-          cinput.type = "text";
-          cinput.placeholder = "コメントを書く…";
-          cinput.value = commentDrafts[item.id] || "";
-          cinput.addEventListener("input", function(){ commentDrafts[item.id] = cinput.value; });
-          var cbtn = document.createElement("button");
-          cbtn.type = "button"; cbtn.textContent = "送信";
-          function submitComment(){
-            var text = cinput.value.trim();
-            if (!text) return;
-            openComments[item.id] = true;
-            postComment(item, text);
-          }
-          cbtn.onclick = submitComment;
-          cinput.addEventListener("keydown", function(ev){
-            if (ev.key === "Enter"){ ev.preventDefault(); submitComment(); }
-          });
-          cform.appendChild(cinput);
-          cform.appendChild(cbtn);
-          cbox.appendChild(cform);
-          mid.appendChild(cbox);
-
-          var imgUrl = val(f, "imageUrl");
-          if (imgUrl){
-            var thumb = document.createElement("img");
-            thumb.className = "cand-thumb";
-            thumb.src = imgUrl;
-            thumb.alt = "";
-            thumb.loading = "lazy";
-            thumb.onerror = function(){ if (thumb.parentNode) thumb.parentNode.removeChild(thumb); };
-            thumb.onclick = function(){ openImageOverlay(imgUrl); };
-            li.appendChild(thumb);
-          }
-          li.appendChild(mid);
-
-          /* --- side: move buttons + delete --- */
-          var side = document.createElement("div");
-          side.className = "cand-side";
-          if (sortKey === "recommended"){
-            var recIdx = recommended.indexOf(item);
-            var up = document.createElement("button");
-            up.type = "button"; up.className = "move-btn"; up.textContent = "↑"; up.title = "上へ";
-            if (recIdx <= 0) up.disabled = true;
-            up.onclick = function(){ moveItem(recommended, recIdx, -1); };
-            var down = document.createElement("button");
-            down.type = "button"; down.className = "move-btn"; down.textContent = "↓"; down.title = "下へ";
-            if (recIdx >= recommended.length - 1) down.disabled = true;
-            down.onclick = function(){ moveItem(recommended, recIdx, 1); };
-            side.appendChild(up);
-            side.appendChild(down);
-          }
-          side.appendChild(delButton(item.id, function(){
-            deleteItem(CANDIDATES_ID, item.id)
-              .then(function(){ lastSignature = ""; load(false); })
-              .catch(function(){ showError("削除に失敗しました。", function(){ load(false); }); });
-          }));
-          li.appendChild(side);
-          ul.appendChild(li);
-        });
-        body.appendChild(ul);
+        srow.appendChild(chip);
       });
+      body.appendChild(srow);
+
+      var votes = getVotes(f);
+      var cnt = (votes.natsuki ? 1 : 0) + (votes.shiori ? 1 : 0);
+      var vrow = document.createElement("div");
+      vrow.className = "vote-row";
+      var vbtn = document.createElement("button");
+      vbtn.type = "button";
+      vbtn.className = "vote-btn" + (me && votes[me] ? " mine" : "");
+      vbtn.textContent = "👍 いいね" + (cnt ? " " + cnt : "");
+      vbtn.onclick = function(){
+        ensureMe(function(){
+          getDocItem(CANDIDATES_ID, itemId).then(function(f2){
+            var v = getVotes(f2);
+            if (v[me]) delete v[me]; else v[me] = true;
+            return patchItem(CANDIDATES_ID, itemId, { votes: votesField(v) }, ["votes"]);
+          }).then(load).catch(function(){ showError("投票に失敗しました。", load); });
+        });
+      };
+      vrow.appendChild(vbtn);
+      PEOPLE.forEach(function(p){
+        if (votes[p.key]){
+          var bd = document.createElement("span");
+          bd.className = "vote-badge" + (me === p.key ? " mine" : "");
+          bd.textContent = p.label;
+          vrow.appendChild(bd);
+        }
+      });
+      body.appendChild(vrow);
+
+      var comments = getComments(f);
+      var chead = document.createElement("div");
+      chead.className = "sec-title";
+      chead.innerHTML = 'コメント <span class="badge">' + comments.length + '件</span>';
+      body.appendChild(chead);
+      comments.forEach(function(c, ci){
+        var cdiv = document.createElement("div");
+        cdiv.className = "cmt";
+        var ch = document.createElement("div");
+        ch.className = "cmt-head";
+        var cn = document.createElement("span");
+        cn.className = "cmt-name"; cn.textContent = personLabel(c.by);
+        ch.appendChild(cn);
+        var cd = document.createElement("span");
+        cd.textContent = fmtShort(c.at);
+        ch.appendChild(cd);
+        if (me && c.by === me){
+          ch.appendChild(delButton(itemId + ":c:" + ci, function(){
+            getDocItem(CANDIDATES_ID, itemId).then(function(f2){
+              var cs = getComments(f2);
+              var idx = -1;
+              for (var i = 0; i < cs.length; i++){
+                if (cs[i].by === c.by && cs[i].text === c.text && cs[i].at === c.at){ idx = i; break; }
+              }
+              if (idx < 0) return null;
+              cs.splice(idx, 1);
+              return patchItem(CANDIDATES_ID, itemId, { comments: commentsField(cs) }, ["comments"]);
+            }).then(load).catch(function(){ showError("コメントの削除に失敗しました。", load); });
+          }));
+        }
+        cdiv.appendChild(ch);
+        var ctext = document.createElement("div");
+        ctext.className = "cmt-text"; ctext.textContent = c.text;
+        cdiv.appendChild(ctext);
+        body.appendChild(cdiv);
+      });
+      var cform = document.createElement("div");
+      cform.className = "cmt-form";
+      var cinput = document.createElement("input");
+      cinput.type = "text";
+      cinput.placeholder = "コメントを書く…";
+      var cbtn = document.createElement("button");
+      cbtn.type = "button"; cbtn.textContent = "送信";
+      function submitComment(){
+        var text = cinput.value.trim();
+        if (!text) return;
+        ensureMe(function(){
+          getDocItem(CANDIDATES_ID, itemId).then(function(f2){
+            var cs = getComments(f2);
+            cs.push({ by: me, text: text, at: nowIso() });
+            return patchItem(CANDIDATES_ID, itemId, { comments: commentsField(cs) }, ["comments"]);
+          }).then(load).catch(function(){ showError("コメントの投稿に失敗しました。", load); });
+        });
+      }
+      cbtn.onclick = submitComment;
+      cinput.addEventListener("keydown", function(ev){
+        if (ev.key === "Enter"){ ev.preventDefault(); submitComment(); }
+      });
+      cform.appendChild(cinput);
+      cform.appendChild(cbtn);
+      body.appendChild(cform);
+
+      var drow = document.createElement("div");
+      drow.className = "row-end";
+      var del = document.createElement("button");
+      del.className = "btn ghost small"; del.textContent = "このアイテムを消す";
+      del.onclick = function(){
+        if (del.dataset.armed){
+          deleteItem(CANDIDATES_ID, itemId)
+            .then(function(){ location.hash = "#/candidates"; })
+            .catch(function(){ showError("削除に失敗しました。", load); });
+        } else {
+          del.dataset.armed = "1"; del.textContent = "ほんとに消す？";
+          setTimeout(function(){ delete del.dataset.armed; del.textContent = "このアイテムを消す"; }, 3000);
+        }
+      };
+      drow.appendChild(del);
+      body.appendChild(drow);
     }
-    load(false);
-    startPoll(load);
+    load();
   }
 
   /* ---------- Router ---------- */
@@ -1392,6 +1279,7 @@
     else if (parts[0] === "candidates") renderCandidates();
     else if (parts[0] === "trips") renderTrips();
     else if (parts[0] === "trip" && parts[1]) renderTripDetail(decodeURIComponent(parts[1]));
+    else if (parts[0] === "item" && parts[1]) renderItemDetail(decodeURIComponent(parts[1]));
     else renderHome();
     window.scrollTo(0, 0);
   }
