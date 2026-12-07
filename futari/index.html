@@ -67,6 +67,14 @@
   li .name{font-size:15px; word-break:break-word;}
   li.done-item .name{color:var(--ink-soft); text-decoration:line-through;}
   li .when{font-size:11px; color:var(--ink-soft);}
+  li .wlink{font-size:12px; margin-top:3px;}
+  li .wlink a{color:var(--rose-dark); font-weight:700; text-decoration:none;}
+  li .wdetail-txt{font-size:12px; color:var(--ink-soft); margin-top:3px; white-space:pre-wrap; word-break:break-word; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .wd-toggle{background:none; border:none; color:var(--rose-dark); font-size:12px; font-weight:700; cursor:pointer; padding:4px 0 0; font-family:inherit;}
+  .wd-box{margin-top:8px; display:none;}
+  .wd-box.open{display:block;}
+  .wd-box input,.wd-box textarea{width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:14px; background:#fff; color:var(--ink); font-family:inherit; margin-bottom:8px; box-sizing:border-box;}
+  .wd-box textarea{min-height:52px; resize:vertical;}
   .del{
     flex:0 0 auto; background:none; border:none; color:#c9b8a6; font-size:17px;
     cursor:pointer; padding:2px 4px; line-height:1;
@@ -505,7 +513,7 @@
     function load(isPoll){
       listItems(WISHLIST_ID).then(function(items){
         var sig = JSON.stringify(items.map(function(i){
-          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order")];
+          return [i.id, val(i.fields,"name"), val(i.fields,"done"), val(i.fields,"completedAt"), val(i.fields,"order"), val(i.fields,"url"), val(i.fields,"detail")];
         }));
         if (isPoll && sig === lastSignature) return;
         lastSignature = sig;
@@ -567,6 +575,51 @@
         var nm = document.createElement("div");
         nm.className = "name"; nm.textContent = val(item.fields, "name") || "";
         mid.appendChild(nm);
+        var curUrl = val(item.fields, "url") || "";
+        var curDetail = val(item.fields, "detail") || "";
+        if (curUrl){
+          var wl = document.createElement("div");
+          wl.className = "wlink";
+          var wa = document.createElement("a");
+          wa.href = curUrl; wa.target = "_blank"; wa.rel = "noopener";
+          wa.textContent = "🔗 リンクを開く";
+          wl.appendChild(wa);
+          mid.appendChild(wl);
+        }
+        if (curDetail){
+          var wt = document.createElement("div");
+          wt.className = "wdetail-txt"; wt.textContent = curDetail;
+          mid.appendChild(wt);
+        }
+        var toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "wd-toggle";
+        toggle.textContent = (curUrl || curDetail) ? "✎ 詳細を編集" : "✎ URL・詳細を書く";
+        var box = document.createElement("div");
+        box.className = "wd-box";
+        var urlIn = document.createElement("input");
+        urlIn.type = "text"; urlIn.inputMode = "url";
+        urlIn.placeholder = "URL（お店のページなど）";
+        urlIn.value = curUrl;
+        var detIn = document.createElement("textarea");
+        detIn.placeholder = "詳細（住所・営業時間・メモなど）";
+        detIn.value = curDetail;
+        var saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn small";
+        saveBtn.textContent = "保存";
+        saveBtn.onclick = function(){
+          saveBtn.disabled = true;
+          patchItem(WISHLIST_ID, item.id, {
+            url: S(urlIn.value.trim()), detail: S(detIn.value.trim())
+          }, ["url", "detail"])
+            .then(function(){ lastSignature = ""; load(false); })
+            .catch(function(){ saveBtn.disabled = false; showError("保存に失敗しました。", function(){ load(false); }); });
+        };
+        box.appendChild(urlIn); box.appendChild(detIn); box.appendChild(saveBtn);
+        toggle.onclick = function(){ box.classList.toggle("open"); };
+        mid.appendChild(toggle);
+        mid.appendChild(box);
         if (isDone){
           var w = document.createElement("div");
           w.className = "when"; w.textContent = fmtWhen(val(item.fields, "completedAt"));
